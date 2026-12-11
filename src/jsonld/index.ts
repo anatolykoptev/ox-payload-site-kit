@@ -4,16 +4,12 @@
  *
  * Node shapes follow schema-dts (Apache-2.0, already a dependency of this
  * package). See docs/t2-prior-art.md for the npm helpers that were checked and
- * why the prune/splice behaviour is implemented here.
+ * why the prune/graph behaviour is implemented here.
  *
- * A nested `@graph` wrapper whose `@context` is absent or deep-equal to the
- * enclosing context (the top-level context is `https://schema.org`) is
- * spliced into the enclosing graph; a wrapper with a differing `@context` is
- * kept as a nested object, pruned and with its `@context`. When a wrapper is
- * the value of an ordinary property, its nodes are carried up through object
- * recursion to the enclosing graph: nodes with an `@id` move there and the
- * property keeps an `{ '@id': ... }` reference, while nodes without an `@id`
- * stay inline in the property.
+ * `prune` only cleans empty values; it never moves nodes. `graphLd` is the only
+ * place a graph wrapper is spliced, and only when the wrapper is a top-level
+ * item whose `@context` is absent or equal to `https://schema.org`. A wrapper
+ * under an ordinary property stays nested, pruned, with its own `@graph`.
  */
 
 import type { BreadcrumbList, CollectionPage, FAQPage, WebPage, WebSite } from 'schema-dts'
@@ -60,12 +56,8 @@ export interface WebSiteLdInput {
   [key: string]: unknown
 }
 
-type CleanResult =
-  | { kind: 'empty'; lifted: unknown[] }
-  | { kind: 'value'; value: unknown; lifted: unknown[] }
-  | { kind: 'spliced'; values: unknown[]; lifted: unknown[] }
-
 const SCHEMA_CONTEXT = 'https://schema.org'
+const EMPTY = Symbol('empty')
 
 const isRecord = (value: unknown): value is Record<string, unknown> => {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
@@ -86,153 +78,67 @@ const isDeepEqual = (a: unknown, b: unknown): boolean => {
   return aKeys.every((key) => Object.hasOwn(bRecord, key) && isDeepEqual(aRecord[key], bRecord[key]))
 }
 
-const nodeIdOf = (value: unknown): string | undefined => {
-  if (!isRecord(value)) return undefined
-  const id: unknown = value['@id']
-  return typeof id === 'string' && id !== '' ? id : undefined
-}
+const hasContext = (value: Record<string, unknown>): boolean =>
+  value['@context'] !== null && value['@context'] !== undefined && value['@context'] !== ''
 
-/** Clean a `@graph` array: spliced and lifted nodes are appended to this graph. */
-const cleanGraphArray = (values: readonly unknown[], enclosingContext: unknown): unknown[] => {
-  const out: unknown[] = []
-  for (const value of values) {
-    const cleaned = cleanValue(value, enclosingContext)
-    if (cleaned.kind === 'value') {
-      if (Array.isArray(cleaned.value)) out.push(...cleaned.value)
-      else out.push(cleaned.value)
-    } else if (cleaned.kind === 'spliced') {
-      out.push(...cleaned.values)
-    }
-    out.push(...cleaned.lifted)
-  }
-  return out
-}
-
-/** Clean an ordinary array: spliced nodes flatten into the array, lifted nodes bubble up. */
-const cleanArrayValues = (values: readonly unknown[], enclosingContext: unknown): { values: unknown[]; lifted: unknown[] } => {
-  const out: unknown[] = []
-  const lifted: unknown[] = []
-  for (const value of values) {
-    const cleaned = cleanValue(value, enclosingContext)
-    lifted.push(...cleaned.lifted)
-    if (cleaned.kind === 'value') out.push(cleaned.value)
-    else if (cleaned.kind === 'spliced') out.push(...cleaned.values)
-  }
-  return { values: out, lifted }
-}
-
-const cleanValue = (value: unknown, enclosingContext: unknown = SCHEMA_CONTEXT): CleanResult => {
-  if (value === null || value === undefined || value === '') return { kind: 'empty', lifted: [] }
+const pruneValue = (value: unknown): unknown => {
+  if (value === null || value === undefined || value === '') return EMPTY
 
   if (Array.isArray(value)) {
-    const { values, lifted } = cleanArrayValues(value, enclosingContext)
-    return values.length > 0 ? { kind: 'value', value: values, lifted } : { kind: 'empty', lifted }
+    const entries = value.map(pruneValue).filter((entry) => entry !== EMPTY)
+    return entries.length > 0 ? entries : EMPTY
   }
 
-  if (!isRecord(value)) return { kind: 'value', value, lifted: [] }
+  if (!isRecord(value)) return value
 
-  const hasGraph = Array.isArray(value['@graph'])
-  const hasContext = '@context' in value && value['@context'] !== null && value['@context'] !== undefined && value['@context'] !== ''
-  const ownContext: unknown = hasContext ? value['@context'] : undefined
-  const childContext: unknown = hasContext ? ownContext : enclosingContext
-  const contextDiffers = hasGraph && hasContext && !isDeepEqual(ownContext, enclosingContext)
-  const graphValues: unknown[] | null = hasGraph ? cleanGraphArray(value['@graph'] as unknown[], childContext) : null
-
-  const rest: Record<string, unknown> = {}
-  const lifted: unknown[] = []
-
+  const out: Record<string, unknown> = {}
   for (const [key, entry] of Object.entries(value)) {
-    if (key === '@graph' && hasGraph) continue
-    const cleaned = cleanValue(entry, childContext)
-    if (cleaned.kind === 'value') {
-      rest[key] = cleaned.value
-      lifted.push(...cleaned.lifted)
-    } else if (cleaned.kind === 'spliced') {
-      if (key === '@context') {
-        rest[key] = cleaned.values
-        lifted.push(...cleaned.lifted)
-        continue
-      }
-      // An ordinary property holding a spliced wrapper: nodes with an `@id`
-      // move to the enclosing graph and leave a reference behind; the rest
-      // stay inline in the property.
-      const propertyValues: unknown[] = []
-      for (const node of cleaned.values) {
-        const id = nodeIdOf(node)
-        if (id !== undefined) {
-          lifted.push(node)
-          propertyValues.push({ '@id': id })
-        } else {
-          propertyValues.push(node)
-        }
-      }
-      lifted.push(...cleaned.lifted)
-      if (propertyValues.length === 1) rest[key] = propertyValues[0]
-      else if (propertyValues.length > 1) rest[key] = propertyValues
-    } else {
-      lifted.push(...cleaned.lifted)
-    }
+    const cleaned = pruneValue(entry)
+    if (cleaned !== EMPTY) out[key] = cleaned
   }
-
-  if (graphValues === null) {
-    return Object.keys(rest).length > 0 ? { kind: 'value', value: rest, lifted } : { kind: 'empty', lifted }
-  }
-
-  if (contextDiffers) {
-    const nested: Record<string, unknown> = { ...rest }
-    if (graphValues.length > 0) nested['@graph'] = graphValues
-    return Object.keys(nested).length > 0 ? { kind: 'value', value: nested, lifted } : { kind: 'empty', lifted }
-  }
-
-  const isGraphEnvelope = Object.keys(rest).every((key) => key === '@context')
-  if (isGraphEnvelope) {
-    return graphValues.length > 0 || lifted.length > 0 ? { kind: 'spliced', values: graphValues, lifted } : { kind: 'empty', lifted }
-  }
-
-  const values = [...(Object.keys(rest).length > 0 ? [rest] : []), ...graphValues]
-  return values.length > 0 ? { kind: 'spliced', values, lifted } : { kind: 'empty', lifted }
+  return Object.keys(out).length > 0 ? out : EMPTY
 }
 
 /**
  * Remove null, undefined, '' and empty arrays/objects recursively (keeping
- * meaningful falsy values such as 0 and false). A nested `@graph` array is not
- * dropped: its nodes are spliced into the enclosing graph — the `@graph` of an
- * enclosing graph document or array — instead of staying nested, unless the
- * wrapper's `@context` differs from the enclosing context.
+ * meaningful falsy values such as 0 and false). Graph wrappers are left where
+ * they are and pruned like any other object.
  */
 export function prune(value: unknown): unknown {
-  if (isRecord(value) && Array.isArray(value['@graph']) && Object.keys(value).every((key) => key === '@context' || key === '@graph')) {
-    const hasContext = '@context' in value && value['@context'] !== null && value['@context'] !== undefined && value['@context'] !== ''
-    const graphValues = cleanGraphArray(value['@graph'] as unknown[], hasContext ? value['@context'] : SCHEMA_CONTEXT)
-    const out: Record<string, unknown> = {}
-    if (hasContext) {
-      const cleanedContext = cleanValue(value['@context'], SCHEMA_CONTEXT)
-      if (cleanedContext.kind === 'value') out['@context'] = cleanedContext.value
-      else if (cleanedContext.kind === 'spliced') out['@context'] = cleanedContext.values
-    }
-    if (graphValues.length > 0) out['@graph'] = graphValues
-    return out
-  }
+  const result = pruneValue(value)
+  return result === EMPTY ? undefined : result
+}
 
-  const cleaned = cleanValue(value, SCHEMA_CONTEXT)
-  if (cleaned.kind === 'value') return cleaned.lifted.length > 0 ? [cleaned.value, ...cleaned.lifted] : cleaned.value
-  if (cleaned.kind === 'spliced') return [...cleaned.values, ...cleaned.lifted]
-  if (cleaned.lifted.length > 0) return cleaned.lifted
-  if (Array.isArray(value)) return []
-  if (isRecord(value)) return {}
-  return undefined
+const isGraphWrapper = (value: unknown): value is Record<string, unknown> & { '@graph': unknown[] } =>
+  isRecord(value) && Array.isArray(value['@graph'])
+
+const collectGraph = (values: readonly unknown[], out: unknown[]): void => {
+  for (const value of values) {
+    if (value === null || value === undefined) continue
+
+    if (isGraphWrapper(value) && (!hasContext(value) || isDeepEqual(value['@context'], SCHEMA_CONTEXT))) {
+      collectGraph(value['@graph'], out)
+      continue
+    }
+
+    const cleaned = prune(value)
+    if (cleaned !== undefined) out.push(cleaned)
+  }
 }
 
 /**
- * Wrap nodes in a schema.org `@graph` document. Nodes are pruned first, and
- * nodes that are (or hold) a nested `@graph` are spliced into the graph.
- * Null nodes are skipped.
+ * Wrap nodes in a schema.org `@graph` document. Top-level graph wrappers whose
+ * `@context` is absent or `https://schema.org` are spliced; a wrapper with a
+ * different `@context` is kept whole. Every appended item is pruned, and items
+ * that prune to nothing are dropped.
  */
 export function graphLd(nodes: readonly unknown[]): GraphLdDocument {
   const list: readonly unknown[] = Array.isArray(nodes) ? nodes : [nodes]
+  const graph: unknown[] = []
+  collectGraph(list, graph)
   return {
     '@context': SCHEMA_CONTEXT,
-    '@graph': cleanGraphArray(list, SCHEMA_CONTEXT),
+    '@graph': graph,
   }
 }
 

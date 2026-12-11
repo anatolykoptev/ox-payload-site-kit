@@ -17,6 +17,8 @@ reports in `etc/` make every public-surface change visible.
 | `ox-payload-site-kit/hours`        | `parseHoursRange`, `parseDays`, `displayHours`  |
 | `ox-payload-site-kit/contracts`    | Cookie, attribute and analytics-event constants |
 
+JSON-LD graph wrappers are spliced only at `graphLd`'s top level; a wrapper nested under a property stays nested.
+
 ## Planned subpaths
 
 These are part of the package shape, but are not exported until their implementations land:

@@ -41,13 +41,17 @@ const pad2 = (value: number): string => String(value).padStart(2, '0')
 
 const formatTime = (hour: number, minute: number): string => `${pad2(hour)}:${pad2(minute)}:00`
 
+const TIME_TOKEN = String.raw`(?:noon|midnight|(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\.?)`
+const SINGLE_TIME_PATTERN = new RegExp(`^${TIME_TOKEN}$`, 'i')
+const RANGE_PATTERN = new RegExp(String.raw`^(?<opens>${TIME_TOKEN})\s*(?:-|–|—|\bto\b)\s*(?<closes>${TIME_TOKEN})$`, 'i')
+
 /** Parse one side of a range ("8 am", "9:30pm", "noon", "midnight"); null when unclear. */
 const parseTimeSide = (side: string): string | null => {
   const text = side.trim().toLowerCase()
   if (text === 'noon') return formatTime(12, 0)
   if (text === 'midnight') return formatTime(0, 0)
 
-  const match = /^(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\.?$/.exec(text)
+  const match = SINGLE_TIME_PATTERN.exec(text)
   if (!match) return null
 
   const hour = Number(match[1])
@@ -57,9 +61,6 @@ const parseTimeSide = (side: string): string | null => {
   const hour24 = match[3] === 'a' ? hour % 12 : (hour % 12) + 12
   return formatTime(hour24, minute)
 }
-
-const TIME_TOKEN = String.raw`(?:noon|midnight|\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?)`
-const RANGE_PATTERN = new RegExp(String.raw`^(${TIME_TOKEN})\s*(?:-|–|—|\bto\b)\s*(${TIME_TOKEN})$`, 'i')
 
 /**
  * Parse a range such as "8 am – 8 pm" or "9:30am-5:30pm" into schema.org
@@ -72,8 +73,8 @@ export function parseHoursRange(text: string | null | undefined): HoursRange | n
   const match = RANGE_PATTERN.exec(text.trim())
   if (!match) return null
 
-  const opens = parseTimeSide(match[1] ?? '')
-  const closes = parseTimeSide(match[2] ?? '')
+  const opens = parseTimeSide(match.groups?.opens ?? '')
+  const closes = parseTimeSide(match.groups?.closes ?? '')
   if (opens === null || closes === null) return null
 
   return { opens, closes }

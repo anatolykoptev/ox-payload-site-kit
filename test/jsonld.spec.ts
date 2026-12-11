@@ -21,7 +21,7 @@ describe('prune', () => {
     ).toEqual({ keep: 'value', zero: 0, off: false, nested: { kept: ['yes'] } })
   })
 
-  it('splices a nested @graph into the parent graph instead of dropping it', () => {
+  it('keeps a nested @graph wrapper in place while pruning its nodes', () => {
     const graph = {
       '@context': 'https://schema.org',
       '@graph': [
@@ -37,8 +37,17 @@ describe('prune', () => {
       '@context': 'https://schema.org',
       '@graph': [
         { '@type': 'WebPage', name: 'Home', url: 'https://example.com/' },
-        { '@type': 'BreadcrumbList', name: 'Crumbs' },
+        {
+          '@context': 'https://schema.org',
+          '@graph': [{ '@type': 'BreadcrumbList', name: 'Crumbs' }],
+        },
       ],
+    })
+  })
+
+  it('removes a graph wrapper whose @graph prunes to empty', () => {
+    expect(prune({ '@type': 'WebPage', subjectOf: { '@graph': [{ name: '' }, null] } })).toEqual({
+      '@type': 'WebPage',
     })
   })
 
@@ -54,14 +63,11 @@ describe('prune', () => {
 
     expect(result).toEqual({
       '@context': 'https://schema.org',
-      '@graph': [
-        { '@type': 'WebPage', name: 'Home' },
-        { '@type': 'WebSite', name: 'Example Co', url: 'https://example.com/' },
-      ],
+      '@graph': [{ '@type': 'WebSite', name: 'Example Co', url: 'https://example.com/' }],
     })
   })
 
-  it('lifts a graph wrapper held by an ordinary property into the enclosing graph, leaving an @id reference', () => {
+  it('keeps a graph wrapper under subjectOf nested and pruned', () => {
     const result = graphLd([
       {
         '@type': 'WebPage',
@@ -82,23 +88,26 @@ describe('prune', () => {
           '@id': 'https://example.com/#page',
           name: 'Home',
           url: 'https://example.com/',
-          subjectOf: { '@id': 'https://example.com/#article' },
+          subjectOf: {
+            '@graph': [{ '@type': 'Article', '@id': 'https://example.com/#article', headline: 'Example article' }],
+          },
         },
-        { '@type': 'Article', '@id': 'https://example.com/#article', headline: 'Example article' },
       ],
     })
   })
 
-  it('keeps wrapper nodes without an @id inline in the ordinary property instead of moving them', () => {
+  it('keeps a graph wrapper inside a one-element subjectOf array nested and pruned', () => {
     const result = graphLd([
       {
         '@type': 'WebPage',
         '@id': 'https://example.com/#page',
         name: 'Home',
         url: 'https://example.com/',
-        subjectOf: {
-          '@graph': [{ '@type': 'Article', headline: 'Inline article' }],
-        },
+        subjectOf: [
+          {
+            '@graph': [{ '@type': 'Article', headline: 'Inline article', description: '' }],
+          },
+        ],
       },
     ])
 
@@ -110,7 +119,11 @@ describe('prune', () => {
           '@id': 'https://example.com/#page',
           name: 'Home',
           url: 'https://example.com/',
-          subjectOf: { '@type': 'Article', headline: 'Inline article' },
+          subjectOf: [
+            {
+              '@graph': [{ '@type': 'Article', headline: 'Inline article' }],
+            },
+          ],
         },
       ],
     })
@@ -168,7 +181,7 @@ describe('prune', () => {
     })
   })
 
-  it('splices a wrapper whose @context is deep-equal to the enclosing context regardless of key order', () => {
+  it('leaves a nested graph wrapper in place regardless of its @context', () => {
     const result = prune({
       '@context': { ex: 'https://example.com/', vocab: 'Example vocab' },
       '@graph': [
@@ -191,9 +204,11 @@ describe('prune', () => {
           '@type': 'WebPage',
           '@id': 'https://example.com/#page',
           name: 'Home',
-          subjectOf: { '@id': 'https://example.com/#special' },
+          subjectOf: {
+            '@context': { vocab: 'Example vocab', ex: 'https://example.com/' },
+            '@graph': [{ '@type': 'ex:SpecialPage', '@id': 'https://example.com/#special', name: 'Special' }],
+          },
         },
-        { '@type': 'ex:SpecialPage', '@id': 'https://example.com/#special', name: 'Special' },
       ],
     })
   })
@@ -211,6 +226,15 @@ describe('graphLd', () => {
     expect(graphLd([null, { '@type': 'WebSite', name: 'Example Co', url: 'https://example.com/' }, faqPageLd([])])).toEqual({
       '@context': 'https://schema.org',
       '@graph': [{ '@type': 'WebSite', name: 'Example Co', url: 'https://example.com/' }],
+    })
+  })
+
+  it('skips a leading null before a node', () => {
+    const node = { '@type': 'WebSite', name: 'Example Co', url: 'https://example.com/' }
+
+    expect(graphLd([null, node])).toEqual({
+      '@context': 'https://schema.org',
+      '@graph': [node],
     })
   })
 })
@@ -311,6 +335,23 @@ describe('builders', () => {
       '@type': 'WebSite',
       name: 'Example Co',
       url: 'https://example.com/',
+    })
+  })
+
+  it('returns a plain web page object with a nested graph wrapper under subjectOf', () => {
+    const page = webPageLd({
+      name: 'Home',
+      url: 'https://example.com/',
+      subjectOf: { '@graph': [{ '@id': 'https://example.com/#a', '@type': 'Article' }] },
+    })
+
+    expect(Array.isArray(page)).toBe(false)
+    expect(page.name).toBe('Home')
+    expect(page).toEqual({
+      '@type': 'WebPage',
+      name: 'Home',
+      url: 'https://example.com/',
+      subjectOf: { '@graph': [{ '@type': 'Article', '@id': 'https://example.com/#a' }] },
     })
   })
 

@@ -7,7 +7,7 @@ lacks is written here. Short version per module:
 | Module      | Decision | Why, in one line                                                                                     |
 | ----------- | -------- | ---------------------------------------------------------------------------------------------------- |
 | `llms`      | Ported   | `payload-plugin-llms-txt` has the right document shape but is a Payload plugin, not a pure renderer. |
-| `jsonld`    | Written  | No checked helper prunes empty values _and_ splices nested `@graph` nodes behind this API.           |
+| `jsonld`    | Written  | No checked helper prunes empty values _and_ assembles top-level `@graph` wrappers behind this API.   |
 | `hours`     | Written  | `opening_hours` is LGPL and speaks OpenStreetMap syntax, not published am/pm text.                   |
 | `contracts` | Written  | Site-specific string constants; there is nothing to adopt.                                           |
 
@@ -29,7 +29,7 @@ lacks is written here. Short version per module:
 ## `src/jsonld` — written (types from `schema-dts`, Apache-2.0)
 
 Checked npm for a maintained helper that already prunes empty JSON-LD values and builds an
-`@graph`; none of the candidates provides the required `prune` + splice behaviour behind
+`@graph`; none of the candidates provides the required `prune` + `graphLd` behaviour behind
 the specified API, so `prune`, `graphLd`, the builders, `jsonLdString` and `JsonLd` are
 written here. Node types come from `schema-dts` 2.1.0, already a dependency.
 
@@ -50,8 +50,9 @@ written here. Node types come from `schema-dts` 2.1.0, already a dependency.
   only U+2028/U+2029, not `<`. The builder shapes it uses (ListItem `position`/`name`/`item`,
   FAQ `mainEntity` Question/Answer) agree with the ones implemented here.
 - Written: `prune(value)` (drops null/undefined/`''`/empty containers recursively, keeps `0`
-  and `false`, splices nested `@graph` nodes into the enclosing graph/array), `graphLd(nodes)`,
-  `breadcrumbLd`, `faqPageLd`, `webPageLd`, `websiteLd`, `collectionPageLd`,
+  and `false`, leaves graph wrappers where they are), `graphLd(nodes)` (splices top-level
+  wrappers whose context is absent or `https://schema.org`, keeps a differing-context wrapper
+  whole), `breadcrumbLd`, `faqPageLd`, `webPageLd`, `websiteLd`, `collectionPageLd`,
   `jsonLdString` (`<` escaped as a unicode escape) and the `JsonLd` server component
   (React is an optional peer).
 
