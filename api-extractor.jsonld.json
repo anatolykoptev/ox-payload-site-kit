@@ -1,0 +1,5 @@
+{
+  "extends": "./api-extractor.json",
+  "mainEntryPointFilePath": "<projectFolder>/dist/jsonld/index.d.ts",
+  "apiReport": { "reportFileName": "ox-payload-site-kit-jsonld.api.md" }
+}

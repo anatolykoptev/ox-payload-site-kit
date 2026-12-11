@@ -9,3 +9,7 @@ Root documents:
 - [SECURITY](../SECURITY.md): how to report a vulnerability
 - [CODE_OF_CONDUCT](../CODE_OF_CONDUCT.md): expected behaviour
 - [LICENSE](../LICENSE): Apache-2.0
+
+Documents:
+
+- [t2-prior-art](t2-prior-art.md): prior art adopted, ported or written for the core modules
