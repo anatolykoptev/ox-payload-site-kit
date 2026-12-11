@@ -8,18 +8,21 @@ reports in `etc/` make every public-surface change visible.
 
 ## Implemented subpaths
 
-| Import                     | Status                  |
-| -------------------------- | ----------------------- |
-| `ox-payload-site-kit/util` | `orNull` and `nonBlank` |
+| Import                             | Status                                          |
+| ---------------------------------- | ----------------------------------------------- |
+| `ox-payload-site-kit/util`         | `orNull` and `nonBlank`                         |
+| `ox-payload-site-kit/llms`         | `renderLlmsTxt`                                 |
+| `ox-payload-site-kit/jsonld`       | `prune`, `graphLd`, builders, `jsonLdString`    |
+| `ox-payload-site-kit/jsonld/react` | `JsonLd` component                              |
+| `ox-payload-site-kit/hours`        | `parseHoursRange`, `parseDays`, `displayHours`  |
+| `ox-payload-site-kit/contracts`    | Cookie, attribute and analytics-event constants |
+
+JSON-LD graph wrappers are spliced only at `graphLd`'s top level; a wrapper nested under a property stays nested.
 
 ## Planned subpaths
 
 These are part of the package shape, but are not exported until their implementations land:
 
-- `ox-payload-site-kit/hours` — opening-hours parsing and formatting
-- `ox-payload-site-kit/llms` — `llms.txt` rendering
-- `ox-payload-site-kit/jsonld` — JSON-LD helpers and builders
-- `ox-payload-site-kit/contracts` — shared DOM, cookie and analytics-event contracts
 - `ox-payload-site-kit/consent` — cookie notice and consent controls
 - `ox-payload-site-kit/analytics` — analytics loader and event helpers
 - `ox-payload-site-kit/callbar` — call-bar visibility and rendering

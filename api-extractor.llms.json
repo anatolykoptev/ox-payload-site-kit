@@ -1,0 +1,5 @@
+{
+  "extends": "./api-extractor.json",
+  "mainEntryPointFilePath": "<projectFolder>/dist/llms/index.d.ts",
+  "apiReport": { "reportFileName": "ox-payload-site-kit-llms.api.md" }
+}

@@ -32,11 +32,31 @@
     "./util": {
       "types": "./dist/util/index.d.ts",
       "import": "./dist/util/index.js"
+    },
+    "./llms": {
+      "types": "./dist/llms/index.d.ts",
+      "import": "./dist/llms/index.js"
+    },
+    "./jsonld": {
+      "types": "./dist/jsonld/index.d.ts",
+      "import": "./dist/jsonld/index.js"
+    },
+    "./jsonld/react": {
+      "types": "./dist/jsonld/react.d.ts",
+      "import": "./dist/jsonld/react.js"
+    },
+    "./hours": {
+      "types": "./dist/hours/index.d.ts",
+      "import": "./dist/hours/index.js"
+    },
+    "./contracts": {
+      "types": "./dist/contracts/index.d.ts",
+      "import": "./dist/contracts/index.js"
     }
   },
   "scripts": {
-    "api:check": "api-extractor run -c api-extractor.util.json",
-    "api:update": "api-extractor run --local -c api-extractor.util.json",
+    "api:check": "api-extractor run -c api-extractor.util.json && api-extractor run -c api-extractor.llms.json && api-extractor run -c api-extractor.jsonld.json && api-extractor run -c api-extractor.jsonld-react.json && api-extractor run -c api-extractor.hours.json && api-extractor run -c api-extractor.contracts.json",
+    "api:update": "api-extractor run --local -c api-extractor.util.json && api-extractor run --local -c api-extractor.llms.json && api-extractor run --local -c api-extractor.jsonld.json && api-extractor run --local -c api-extractor.jsonld-react.json && api-extractor run --local -c api-extractor.hours.json && api-extractor run --local -c api-extractor.contracts.json",
     "build": "rimraf dist && tsc -p tsconfig.build.json",
     "clean": "rimraf dist tsconfig.tsbuildinfo",
     "lint": "biome check .",
@@ -53,6 +73,9 @@
   },
   "peerDependenciesMeta": {
     "payload": {
+      "optional": true
+    },
+    "react": {
       "optional": true
     }
   },

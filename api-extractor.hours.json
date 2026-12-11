@@ -1,0 +1,5 @@
+{
+  "extends": "./api-extractor.json",
+  "mainEntryPointFilePath": "<projectFolder>/dist/hours/index.d.ts",
+  "apiReport": { "reportFileName": "ox-payload-site-kit-hours.api.md" }
+}
