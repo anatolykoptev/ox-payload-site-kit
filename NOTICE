@@ -1,0 +1,5 @@
+ox-payload-site-kit
+Copyright 2026 Anatoly Koptev
+
+This product is a companion library for Payload (MIT) and Next.js (MIT), and uses
+vanilla-cookieconsent (MIT) and schema-dts (Apache-2.0).
