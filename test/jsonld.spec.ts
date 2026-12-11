@@ -51,20 +51,36 @@ describe('prune', () => {
     })
   })
 
-  it('splices nodes from a graph-bearing node in an array', () => {
+  it('splices a top-level graph wrapper into the graph instead of dropping it', () => {
     const result = graphLd([
+      { '@type': 'WebPage', name: 'Home' },
       {
-        '@type': 'WebPage',
-        name: 'Home',
-        '@graph': [{ '@type': 'WebSite', name: 'Example Co', url: 'https://example.com/' }],
+        '@graph': [
+          { '@type': 'WebSite', name: 'Example Co', url: 'https://example.com/', description: '' },
+          { '@type': 'Organization', name: 'Example Co' },
+        ],
       },
       faqPageLd([]),
     ])
 
     expect(result).toEqual({
       '@context': 'https://schema.org',
-      '@graph': [{ '@type': 'WebSite', name: 'Example Co', url: 'https://example.com/' }],
+      '@graph': [
+        { '@type': 'WebPage', name: 'Home' },
+        { '@type': 'WebSite', name: 'Example Co', url: 'https://example.com/' },
+        { '@type': 'Organization', name: 'Example Co' },
+      ],
     })
+  })
+
+  it('appends a node that carries its own @graph whole, keeping its properties', () => {
+    const node = {
+      '@type': 'WebPage',
+      name: 'Home',
+      '@graph': [{ '@type': 'WebSite', name: 'Example Co', url: 'https://example.com/' }],
+    }
+
+    expect(graphLd([node])).toEqual({ '@context': 'https://schema.org', '@graph': [node] })
   })
 
   it('keeps a graph wrapper under subjectOf nested and pruned', () => {

@@ -109,8 +109,11 @@ export function prune(value: unknown): unknown {
   return result === EMPTY ? undefined : result
 }
 
+// A wrapper holds only `@graph` (and optionally `@context`). An object with any other key is a
+// node that happens to carry a graph: it is appended whole, so its own properties are never lost.
+const WRAPPER_KEYS = new Set(['@context', '@graph'])
 const isGraphWrapper = (value: unknown): value is Record<string, unknown> & { '@graph': unknown[] } =>
-  isRecord(value) && Array.isArray(value['@graph'])
+  isRecord(value) && Array.isArray(value['@graph']) && Object.keys(value).every((key) => WRAPPER_KEYS.has(key))
 
 const collectGraph = (values: readonly unknown[], out: unknown[]): void => {
   for (const value of values) {
