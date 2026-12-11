@@ -7,7 +7,6 @@
 import type { BreadcrumbList } from 'schema-dts';
 import type { CollectionPage } from 'schema-dts';
 import type { FAQPage } from 'schema-dts';
-import { JSX } from 'react';
 import type { WebPage } from 'schema-dts';
 import type { WebSite } from 'schema-dts';
 
@@ -20,7 +19,7 @@ export interface BreadcrumbItemInput {
 }
 
 // @public
-export function breadcrumbLd(items: readonly BreadcrumbItemInput[]): BreadcrumbList;
+export function breadcrumbLd(items: readonly BreadcrumbItemInput[]): BreadcrumbList | null;
 
 // @public (undocumented)
 export interface CollectionPageItemInput {
@@ -56,7 +55,7 @@ export interface FaqItemInput {
 }
 
 // @public
-export function faqPageLd(qa: readonly FaqItemInput[]): FAQPage;
+export function faqPageLd(qa: readonly FaqItemInput[]): FAQPage | null;
 
 // @public
 export function graphLd(nodes: readonly unknown[]): GraphLdDocument;
@@ -67,15 +66,6 @@ export interface GraphLdDocument {
     '@context': string;
     // (undocumented)
     '@graph': unknown[];
-}
-
-// @public
-export function JsonLd(input: JsonLdProps): JSX.Element;
-
-// @public (undocumented)
-export interface JsonLdProps {
-    // (undocumented)
-    data: unknown;
 }
 
 // @public

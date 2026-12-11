@@ -1,16 +1,8 @@
+import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import {
-  breadcrumbLd,
-  collectionPageLd,
-  faqPageLd,
-  graphLd,
-  JsonLd,
-  jsonLdString,
-  prune,
-  webPageLd,
-  websiteLd,
-} from '../src/jsonld/index.js'
+import { breadcrumbLd, collectionPageLd, faqPageLd, graphLd, jsonLdString, prune, webPageLd, websiteLd } from '../src/jsonld/index.js'
+import { JsonLd } from '../src/jsonld/react.js'
 
 describe('prune', () => {
   it('removes null, undefined, empty strings and empty arrays/objects recursively', () => {
@@ -57,7 +49,7 @@ describe('prune', () => {
         name: 'Home',
         '@graph': [{ '@type': 'WebSite', name: 'Example Co', url: 'https://example.com/' }],
       },
-      { '@type': 'FAQPage', mainEntity: [] },
+      faqPageLd([]),
     ])
 
     expect(result).toEqual({
@@ -65,7 +57,143 @@ describe('prune', () => {
       '@graph': [
         { '@type': 'WebPage', name: 'Home' },
         { '@type': 'WebSite', name: 'Example Co', url: 'https://example.com/' },
-        { '@type': 'FAQPage' },
+      ],
+    })
+  })
+
+  it('lifts a graph wrapper held by an ordinary property into the enclosing graph, leaving an @id reference', () => {
+    const result = graphLd([
+      {
+        '@type': 'WebPage',
+        '@id': 'https://example.com/#page',
+        name: 'Home',
+        url: 'https://example.com/',
+        subjectOf: {
+          '@graph': [{ '@type': 'Article', '@id': 'https://example.com/#article', headline: 'Example article', description: '' }],
+        },
+      },
+    ])
+
+    expect(result).toEqual({
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'WebPage',
+          '@id': 'https://example.com/#page',
+          name: 'Home',
+          url: 'https://example.com/',
+          subjectOf: { '@id': 'https://example.com/#article' },
+        },
+        { '@type': 'Article', '@id': 'https://example.com/#article', headline: 'Example article' },
+      ],
+    })
+  })
+
+  it('keeps wrapper nodes without an @id inline in the ordinary property instead of moving them', () => {
+    const result = graphLd([
+      {
+        '@type': 'WebPage',
+        '@id': 'https://example.com/#page',
+        name: 'Home',
+        url: 'https://example.com/',
+        subjectOf: {
+          '@graph': [{ '@type': 'Article', headline: 'Inline article' }],
+        },
+      },
+    ])
+
+    expect(result).toEqual({
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'WebPage',
+          '@id': 'https://example.com/#page',
+          name: 'Home',
+          url: 'https://example.com/',
+          subjectOf: { '@type': 'Article', headline: 'Inline article' },
+        },
+      ],
+    })
+  })
+
+  it('does not splice a wrapper whose @context differs from the enclosing context', () => {
+    const result = graphLd([
+      {
+        '@type': 'WebPage',
+        '@id': 'https://example.com/#page',
+        name: 'Home',
+        url: 'https://example.com/',
+        subjectOf: {
+          '@context': { ex: 'https://example.com/' },
+          '@graph': [{ '@type': 'ex:SpecialPage', name: 'Special', description: '' }],
+        },
+      },
+    ])
+
+    expect(result).toEqual({
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'WebPage',
+          '@id': 'https://example.com/#page',
+          name: 'Home',
+          url: 'https://example.com/',
+          subjectOf: {
+            '@context': { ex: 'https://example.com/' },
+            '@graph': [{ '@type': 'ex:SpecialPage', name: 'Special' }],
+          },
+        },
+      ],
+    })
+  })
+
+  it('keeps a differing-context wrapper nested when it appears directly in a graph', () => {
+    const result = graphLd([
+      {
+        '@context': { ex: 'https://example.com/' },
+        '@graph': [{ '@type': 'ex:SpecialPage', name: 'Special' }],
+      },
+      { '@type': 'WebSite', name: 'Example Co', url: 'https://example.com/' },
+    ])
+
+    expect(result).toEqual({
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@context': { ex: 'https://example.com/' },
+          '@graph': [{ '@type': 'ex:SpecialPage', name: 'Special' }],
+        },
+        { '@type': 'WebSite', name: 'Example Co', url: 'https://example.com/' },
+      ],
+    })
+  })
+
+  it('splices a wrapper whose @context is deep-equal to the enclosing context regardless of key order', () => {
+    const result = prune({
+      '@context': { ex: 'https://example.com/', vocab: 'Example vocab' },
+      '@graph': [
+        {
+          '@type': 'WebPage',
+          '@id': 'https://example.com/#page',
+          name: 'Home',
+          subjectOf: {
+            '@context': { vocab: 'Example vocab', ex: 'https://example.com/' },
+            '@graph': [{ '@type': 'ex:SpecialPage', '@id': 'https://example.com/#special', name: 'Special' }],
+          },
+        },
+      ],
+    })
+
+    expect(result).toEqual({
+      '@context': { ex: 'https://example.com/', vocab: 'Example vocab' },
+      '@graph': [
+        {
+          '@type': 'WebPage',
+          '@id': 'https://example.com/#page',
+          name: 'Home',
+          subjectOf: { '@id': 'https://example.com/#special' },
+        },
+        { '@type': 'ex:SpecialPage', '@id': 'https://example.com/#special', name: 'Special' },
       ],
     })
   })
@@ -74,6 +202,13 @@ describe('prune', () => {
 describe('graphLd', () => {
   it('wraps pruned nodes in a context and graph', () => {
     expect(graphLd([{ '@type': 'WebSite', name: 'Example Co', url: 'https://example.com/', description: '' }])).toEqual({
+      '@context': 'https://schema.org',
+      '@graph': [{ '@type': 'WebSite', name: 'Example Co', url: 'https://example.com/' }],
+    })
+  })
+
+  it('skips null nodes', () => {
+    expect(graphLd([null, { '@type': 'WebSite', name: 'Example Co', url: 'https://example.com/' }, faqPageLd([])])).toEqual({
       '@context': 'https://schema.org',
       '@graph': [{ '@type': 'WebSite', name: 'Example Co', url: 'https://example.com/' }],
     })
@@ -94,6 +229,58 @@ describe('builders', () => {
         { '@type': 'ListItem', position: 2, name: 'About', item: 'https://example.com/about' },
       ],
     })
+  })
+
+  it('drops breadcrumb entries with an empty name or url before numbering positions', () => {
+    expect(
+      breadcrumbLd([
+        { name: 'Home', url: 'https://example.com/' },
+        { name: '', url: 'https://example.com/empty-name' },
+        { name: 'Empty url', url: '' },
+        { name: 'About', url: 'https://example.com/about' },
+      ]),
+    ).toEqual({
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://example.com/' },
+        { '@type': 'ListItem', position: 2, name: 'About', item: 'https://example.com/about' },
+      ],
+    })
+  })
+
+  it('returns null for a breadcrumb list with fewer than two usable entries', () => {
+    expect(breadcrumbLd([])).toBeNull()
+    expect(breadcrumbLd([{ name: 'Home', url: 'https://example.com/' }])).toBeNull()
+    expect(
+      breadcrumbLd([
+        { name: 'Home', url: 'https://example.com/' },
+        { name: '', url: 'https://example.com/about' },
+      ]),
+    ).toBeNull()
+  })
+
+  it('drops FAQ pairs with an empty question or answer', () => {
+    expect(
+      faqPageLd([
+        { question: '', answer: 'No question.' },
+        { question: 'No answer?', answer: '' },
+        { question: 'Do you ship?', answer: 'Yes, worldwide.' },
+      ]),
+    ).toEqual({
+      '@type': 'FAQPage',
+      mainEntity: [
+        {
+          '@type': 'Question',
+          name: 'Do you ship?',
+          acceptedAnswer: { '@type': 'Answer', text: 'Yes, worldwide.' },
+        },
+      ],
+    })
+  })
+
+  it('returns null for a FAQ page with no usable pairs', () => {
+    expect(faqPageLd([])).toBeNull()
+    expect(faqPageLd([{ question: '', answer: '' }])).toBeNull()
   })
 
   it('builds a FAQ page with question and answer nodes', () => {
@@ -144,10 +331,23 @@ describe('builders', () => {
       mainEntity: {
         '@type': 'ItemList',
         itemListElement: [
-          { '@type': 'ListItem', position: 1, name: 'First', item: 'https://example.com/examples/first' },
-          { '@type': 'ListItem', position: 2, name: 'Second', item: 'https://example.com/examples/second' },
+          { '@type': 'ListItem', position: 1, name: 'First', item: { '@id': 'https://example.com/examples/first' } },
+          { '@type': 'ListItem', position: 2, name: 'Second', item: { '@id': 'https://example.com/examples/second' } },
         ],
       },
+    })
+  })
+
+  it('omits mainEntity from a collection page with no entries', () => {
+    expect(collectionPageLd({ name: 'Examples', url: 'https://example.com/examples', items: [] })).toEqual({
+      '@type': 'CollectionPage',
+      name: 'Examples',
+      url: 'https://example.com/examples',
+    })
+    expect(collectionPageLd({ name: 'Examples', url: 'https://example.com/examples' })).toEqual({
+      '@type': 'CollectionPage',
+      name: 'Examples',
+      url: 'https://example.com/examples',
     })
   })
 })
@@ -163,6 +363,13 @@ describe('jsonLdString and JsonLd', () => {
 
   it('escapes < in the string form asserted directly', () => {
     expect(jsonLdString({ a: '<' })).toBe('{"a":"\\u003c"}')
+  })
+
+  it('keeps the ./jsonld entry free of react imports', () => {
+    const source = readFileSync(new URL('../src/jsonld/index.ts', import.meta.url), 'utf8')
+
+    expect(source).not.toMatch(/\breact\b/)
+    expect(source).not.toContain('jsx-runtime')
   })
 
   it('JsonLd renders a ld+json script element with escaped content', () => {

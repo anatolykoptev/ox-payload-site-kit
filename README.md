@@ -8,13 +8,14 @@ reports in `etc/` make every public-surface change visible.
 
 ## Implemented subpaths
 
-| Import                          | Status                                                 |
-| ------------------------------- | ------------------------------------------------------ |
-| `ox-payload-site-kit/util`      | `orNull` and `nonBlank`                                |
-| `ox-payload-site-kit/llms`      | `renderLlmsTxt`                                        |
-| `ox-payload-site-kit/jsonld`    | `prune`, `graphLd`, builders, `jsonLdString`, `JsonLd` |
-| `ox-payload-site-kit/hours`     | `parseHoursRange`, `parseDays`, `displayHours`         |
-| `ox-payload-site-kit/contracts` | Cookie, attribute and analytics-event constants        |
+| Import                             | Status                                          |
+| ---------------------------------- | ----------------------------------------------- |
+| `ox-payload-site-kit/util`         | `orNull` and `nonBlank`                         |
+| `ox-payload-site-kit/llms`         | `renderLlmsTxt`                                 |
+| `ox-payload-site-kit/jsonld`       | `prune`, `graphLd`, builders, `jsonLdString`    |
+| `ox-payload-site-kit/jsonld/react` | `JsonLd` component                              |
+| `ox-payload-site-kit/hours`        | `parseHoursRange`, `parseDays`, `displayHours`  |
+| `ox-payload-site-kit/contracts`    | Cookie, attribute and analytics-event constants |
 
 ## Planned subpaths
 

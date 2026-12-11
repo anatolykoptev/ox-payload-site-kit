@@ -59,7 +59,7 @@ const parseTimeSide = (side: string): string | null => {
 }
 
 const TIME_TOKEN = String.raw`(?:noon|midnight|\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?)`
-const RANGE_PATTERN = new RegExp(String.raw`(${TIME_TOKEN})\s*(?:-|–|—|\bto\b)\s*(${TIME_TOKEN})`, 'i')
+const RANGE_PATTERN = new RegExp(String.raw`^(${TIME_TOKEN})\s*(?:-|–|—|\bto\b)\s*(${TIME_TOKEN})$`, 'i')
 
 /**
  * Parse a range such as "8 am – 8 pm" or "9:30am-5:30pm" into schema.org
@@ -69,7 +69,7 @@ const RANGE_PATTERN = new RegExp(String.raw`(${TIME_TOKEN})\s*(?:-|–|—|\bto\
 export function parseHoursRange(text: string | null | undefined): HoursRange | null {
   if (!text) return null
 
-  const match = RANGE_PATTERN.exec(text)
+  const match = RANGE_PATTERN.exec(text.trim())
   if (!match) return null
 
   const opens = parseTimeSide(match[1] ?? '')
@@ -79,9 +79,12 @@ export function parseHoursRange(text: string | null | undefined): HoursRange | n
   return { opens, closes }
 }
 
-const DAY_TOKEN = '(?:monday|mon|tuesday|tues|tue|wednesday|wed|thursday|thurs|thur|thu|friday|fri|saturday|sat|sunday|sun)'
-const DAY_RANGE_PATTERN = new RegExp(String.raw`(${DAY_TOKEN})\.?\s*(?:-|–|—)\s*(${DAY_TOKEN})\.?`, 'gi')
-const DAY_SINGLE_PATTERN = new RegExp(String.raw`(${DAY_TOKEN})\.?`, 'gi')
+const DAY_TOKEN_ALIASES = Object.keys(DAY_INDEX)
+  .sort((a, b) => b.length - a.length || a.localeCompare(b))
+  .map((alias) => alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+const DAY_TOKEN = `(?:${DAY_TOKEN_ALIASES.join('|')})`
+const DAY_RANGE_PATTERN = new RegExp(String.raw`\b(${DAY_TOKEN})\.?(?!\w)\s*(?:-|–|—)\s*\b(${DAY_TOKEN})\.?(?!\w)`, 'gi')
+const DAY_SINGLE_PATTERN = new RegExp(String.raw`\b(${DAY_TOKEN})\.?(?!\w)`, 'gi')
 
 const dayIndexOf = (token: string): number | undefined => DAY_INDEX[token.toLowerCase()]
 

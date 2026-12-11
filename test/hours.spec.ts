@@ -27,6 +27,14 @@ describe('parseHoursRange', () => {
     expect(parseHoursRange('13pm - 5pm')).toBeNull()
     expect(parseHoursRange('8:60am - 5pm')).toBeNull()
   })
+
+  it('only matches one complete range over the whole trimmed string', () => {
+    expect(parseHoursRange('108pm - 5pm')).toBeNull()
+    expect(parseHoursRange('9–5 (summer 10am–4pm)')).toBeNull()
+    expect(parseHoursRange('9am - 5pm, 6pm - 9pm')).toBeNull()
+    expect(parseHoursRange('Open 9am - 5pm')).toBeNull()
+    expect(parseHoursRange('  9am - 5pm  ')).toEqual({ opens: '09:00:00', closes: '17:00:00' })
+  })
 })
 
 describe('parseDays', () => {
@@ -49,6 +57,12 @@ describe('parseDays', () => {
     expect(parseDays('')).toEqual([])
     expect(parseDays(null)).toEqual([])
     expect(parseDays('whenever')).toEqual([])
+  })
+
+  it('does not match day tokens embedded in other words', () => {
+    expect(parseDays('monthly')).toEqual([])
+    expect(parseDays('monthly meetings')).toEqual([])
+    expect(parseDays('mondayish gatherings, monthly')).toEqual([])
   })
 })
 

@@ -38,7 +38,8 @@ const collapseNewlines = (value: string): string => value.replace(/[\r\n]+/g, ' 
 
 const escapeLabel = (label: string): string => label.replace(/\\/g, '\\\\').replace(/\[/g, '\\[').replace(/\]/g, '\\]')
 
-const encodeUrl = (url: string): string => url.replace(/[\s)]/g, (char) => (char === ')' ? '%29' : encodeURIComponent(char)))
+const encodeUrl = (url: string): string =>
+  url.replace(/[\s()]/g, (char) => (char === '(' ? '%28' : char === ')' ? '%29' : encodeURIComponent(char)))
 
 /**
  * Render `title`, an optional `> summary`, an optional `## Facts` section, and each

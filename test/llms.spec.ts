@@ -64,6 +64,15 @@ describe('renderLlmsTxt', () => {
     expect(rendered).toContain('- [Path \\\\ \\[draft\\]](https://example.com/a%29b%20c)')
   })
 
+  it('percent-encodes parentheses and whitespace in link destinations', () => {
+    const rendered = renderLlmsTxt({
+      title: 'Example Co',
+      sections: [{ heading: 'Pages', items: [{ label: 'Guide', url: 'https://example.com/guide a(b)' }] }],
+    })
+
+    expect(rendered).toContain('- [Guide](https://example.com/guide%20a%28b%29)')
+  })
+
   it('omits the summary blockquote and facts heading when they are absent or empty', () => {
     const rendered = renderLlmsTxt({ title: 'Example Co', sections: [], facts: [] })
 
