@@ -106,7 +106,11 @@ const pruneValue = (value: unknown): unknown => {
  */
 export function prune(value: unknown): unknown {
   const result = pruneValue(value)
-  return result === EMPTY ? undefined : result
+  if (result !== EMPTY) return result
+  // A root container that prunes to nothing keeps its shape, so it still serialises as JSON.
+  if (Array.isArray(value)) return []
+  if (isRecord(value)) return {}
+  return undefined
 }
 
 // A wrapper holds only `@graph` (and optionally `@context`). An object with any other key is a
@@ -119,13 +123,19 @@ const collectGraph = (values: readonly unknown[], out: unknown[]): void => {
   for (const value of values) {
     if (value === null || value === undefined) continue
 
+    // A list in a graph position is a list of nodes (e.g. two helpers' outputs combined): flatten it.
+    if (Array.isArray(value)) {
+      collectGraph(value, out)
+      continue
+    }
+
     if (isGraphWrapper(value) && (!hasContext(value) || isDeepEqual(value['@context'], SCHEMA_CONTEXT))) {
       collectGraph(value['@graph'], out)
       continue
     }
 
-    const cleaned = prune(value)
-    if (cleaned !== undefined) out.push(cleaned)
+    const cleaned = pruneValue(value)
+    if (cleaned !== EMPTY) out.push(cleaned)
   }
 }
 

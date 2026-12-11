@@ -231,6 +231,22 @@ describe('prune', () => {
 })
 
 describe('graphLd', () => {
+  it('flattens a list of nodes passed in a graph position', () => {
+    expect(graphLd([[{ '@type': 'Article', headline: 'A' }], { '@type': 'WebSite', name: 'Example Co' }])).toEqual({
+      '@context': 'https://schema.org',
+      '@graph': [
+        { '@type': 'Article', headline: 'A' },
+        { '@type': 'WebSite', name: 'Example Co' },
+      ],
+    })
+  })
+
+  it('keeps a root container that prunes to nothing as JSON', () => {
+    expect(prune({ name: '' })).toEqual({})
+    expect(prune([null])).toEqual([])
+    expect(jsonLdString(prune({ name: '' }))).toBe('{}')
+  })
+
   it('wraps pruned nodes in a context and graph', () => {
     expect(graphLd([{ '@type': 'WebSite', name: 'Example Co', url: 'https://example.com/', description: '' }])).toEqual({
       '@context': 'https://schema.org',
