@@ -41,10 +41,17 @@ The kit stylesheet will expose neutral `--oxk-*` custom properties rather than s
 themes the components by setting variables such as `--oxk-callbar-bg`, `--oxk-callbar-h`, `--oxk-notice-bg`,
 `--oxk-notice-fg`, `--oxk-radius` and `--oxk-z` in its own theme.
 
+## Installation
+
+```sh
+npm install ox-payload-site-kit
+```
+
 ## Releases
 
-Releases are automated with release-please and npm trusted publishing. Before the first automated release can publish,
-the package must exist on npm and `release.yml` in this repository must be added as its trusted publisher in npm.
+Releases are automated with release-please and npm trusted publishing. Merging the release pull request tags the
+release, and `release.yml` publishes it to npm through GitHub Actions OIDC with provenance. No npm token is stored
+anywhere.
 
 ## Security
 
