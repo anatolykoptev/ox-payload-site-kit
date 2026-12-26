@@ -68,6 +68,8 @@ const index = boundedRead(findIndex, ['index'], { revalidate: 3600, tags: ['post
 await pageTags(['posts_list'])
 ```
 
+A read that answers `undefined` (`docs[0]` of an unknown address) comes back from `cachedRead` as `null`.
+
 A page that depends on the clock or on data with no publish hook says so: `await pageLifetime(600)` renders it anew
 after ten minutes (a visitor may see the old one once), and `await pageUntil(date)` never shows it after that moment.
 
@@ -101,6 +103,11 @@ The twin sees empty `searchParams`, `cookies()` and `headers()`; `twinOf(page, {
 Keep one page per route file, or each sends its reader the styles and scripts of the others. Whatever a visitor's cookie
 decides (a theme, a sign-in state) has to happen in the browser.
 
+A twin takes the page component, `generateMetadata` and `metadata`, nothing else. It does not get the original's `viewport` or
+`generateViewport`, nor the `layout.tsx` and `opengraph-image` files beside it: repeat them in the twin folder if the page needs them.
+And the twin is another route than the address shows: Next warns that `usePathname()` in the server render may not match the
+browser's path (it may see `/ready/…`), so let nothing that is hydrated depend on it.
+
 ## 5. Proxy
 
 ```ts
@@ -108,7 +115,9 @@ decides (a theme, a sign-in state) has to happen in the browser.
 import { type NextRequest, NextResponse } from 'next/server'
 import { storedPage } from 'ox-payload-site-kit/pages/proxy'
 
-const pathFor = (pathname: string, search: URLSearchParams) => (!search.size && pathname.startsWith('/posts/') ? `/ready${pathname}` : null)
+// A slug must be there: `/posts/` itself has no twin here.
+const pathFor = (pathname: string, search: URLSearchParams) =>
+  !search.size && /^\/posts\/[^/]+\/?$/.test(pathname) ? `/ready${pathname}` : null
 
 export function proxy(request: NextRequest) {
   // The twins have no address of their own.
@@ -133,7 +142,8 @@ database. `draftMode()` in a layout can stay.
 
 ## 7. Publish hooks
 
-Retire, in `afterChange` and `afterDelete`, every tag the site's reads use:
+Retire, in `afterChange` and `afterDelete`, every tag the site's reads use. Retire by tag only: `revalidatePath` of the public
+path does not reach the twin, which is stored under its own.
 
 ```ts
 import { revalidateTag } from 'next/cache'
@@ -152,4 +162,8 @@ curl -sI https://example.com/posts/a | grep -i x-nextjs-cache # HIT
 ```
 
 Publish a change to that post and ask again: the new text is in the first answer, then `HIT`. A request with an unknown query or a
-draft cookie has no `x-nextjs-cache` header. A 404 is never stored.
+draft cookie has no `x-nextjs-cache` header. A 404 is not stored for an address that never had a page; a deleted page is replaced
+by its 404.
+
+A shared cache or CDN in front of the site must not cache these pages. Next sends them with `Cache-Control: s-maxage=…`, which
+invites it to, and no publish hook reaches its copy: override the header there, or bypass the cache for pages.

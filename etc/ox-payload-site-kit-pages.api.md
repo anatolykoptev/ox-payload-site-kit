@@ -6,6 +6,7 @@
 
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
+import type { ResolvingMetadata } from 'next';
 
 // @public
 export function boundedRead<A extends unknown[], R>(read: (...args: A) => Promise<R>, keys: string[], options: {
@@ -48,7 +49,7 @@ export type TwinnedPage = {
 export function twinOf(page: TwinnedPage, query?: Record<string, string>): {
     generateMetadata: (props: {
         params: Promise<any>;
-    }) => Promise<Metadata>;
+    }, parent?: ResolvingMetadata) => Promise<Metadata>;
     Page: (props: {
         params: Promise<any>;
     }) => Promise<ReactNode>;
