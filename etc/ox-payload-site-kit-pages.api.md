@@ -55,6 +55,9 @@ export function twinOf(page: TwinnedPage, query?: Record<string, string>): {
     }) => Promise<ReactNode>;
 };
 
+// @public
+export const UNTIL_TAG = "until_";
+
 // (No @packageDocumentation comment for this package)
 
 ```
