@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/anatolykoptev/ox-payload-site-kit/compare/v0.1.1...v0.2.0) (2026-12-26)
+
+
+### Features
+
+* **pages:** stored pages for Payload sites ([#7](https://github.com/anatolykoptev/ox-payload-site-kit/issues/7)) ([c6a8006](https://github.com/anatolykoptev/ox-payload-site-kit/commit/c6a80064f62652b4dd77e18d1330550b9a3a1d11))
+
 ## [0.1.1](https://github.com/anatolykoptev/ox-payload-site-kit/compare/v0.1.0...v0.1.1) (2026-12-16)
 
 
