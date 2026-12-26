@@ -250,12 +250,20 @@ describe('the store of ready pages', () => {
 
   // Mutation: drop every 404 and keep every «no such document» read off the disk -> both cases RED.
   it.each([
-    ['memory', 1_000_000],
-    ['disk', 0],
-  ])('shows a deleted page as gone, not the text it had (%s)', async (_where, memory) => {
+    ['memory', 1_000_000, ''],
+    ['disk', 0, ''],
+    // No volume: what replaced a page is in memory alone, and has to be replaceable there.
+    ['memory only', 1_000_000, 'not-mounted'],
+  ])('shows a deleted page as gone, not the text it had (%s)', async (_where, memory, dir) => {
+    vi.stubEnv('PAGE_CACHE_DIR', join(root, dir))
+    delete load.cache[load.resolve(handler)]
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     const ask = () => open(memory).get('/ready/gone', as) as Promise<{ lastModified: number; value: { status: number } }>
     const stale = (entry: { lastModified: number }) =>
-      load('next/dist/server/lib/incremental-cache/tags-manifest.external').areTagsStale(['posts_list'], entry.lastModified) as boolean
+      load('next/dist/server/lib/incremental-cache/tags-manifest.external').areTagsStale(
+        ['posts_list', 'pages_a'],
+        entry.lastModified,
+      ) as boolean
     await open(memory).set('/ready/gone', page(), as)
     await new Promise((r) => setTimeout(r, 15))
     await open(memory).revalidateTag(['posts_list'], { expire: 86_400 })
@@ -279,6 +287,7 @@ describe('the store of ready pages', () => {
     const again = open(memory)
     await again.set('/ready/gone', page(404), as)
     expect(stale(await ask())).toBe(false)
+    log.mockRestore()
   })
 
   it.each([
