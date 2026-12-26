@@ -17,7 +17,7 @@ export type TwinnedPage = {
 export function twinOf(page: TwinnedPage, query: Record<string, string> = {}) {
   const plain = ({ params }: { params: Promise<any> }) => ({ params, searchParams: Promise.resolve(query) })
   return {
-    generateMetadata: async (props: { params: Promise<any> }, parent?: ResolvingMetadata): Promise<Metadata> =>
+    generateMetadata: async (props: { params: Promise<any> }, parent: ResolvingMetadata): Promise<Metadata> =>
       (await page.generateMetadata?.(plain(props), parent)) ?? page.metadata ?? {},
     Page: async (props: { params: Promise<any> }): Promise<ReactNode> => page.default(plain(props)),
   }

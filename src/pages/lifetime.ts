@@ -11,8 +11,8 @@ export const pageLifetime = (seconds: number): Promise<number> =>
 /** Puts tags on the stored page for reads that carry none of their own (a plain `payload.find`). */
 export const pageTags = (tags: string[]): Promise<number> => cachedRead(async () => 0, ['page-tags', ...tags], { tags })()
 
-/** The tag that carries the moment; `handler.cjs` reads it, `store.spec.ts` holds the two together. */
-const UNTIL_TAG = 'until_'
+/** The start of the tag that carries the moment (whole seconds follow); `handler.cjs` reads it, `store.spec.ts` holds the two together. */
+export const UNTIL_TAG = 'until_'
 
 /**
  * After `moment` the stored page is wrong (an event is over, an offer has ended), so it is not shown even once: the next visitor waits for a

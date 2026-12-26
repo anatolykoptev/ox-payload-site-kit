@@ -49,11 +49,14 @@ export type TwinnedPage = {
 export function twinOf(page: TwinnedPage, query?: Record<string, string>): {
     generateMetadata: (props: {
         params: Promise<any>;
-    }, parent?: ResolvingMetadata) => Promise<Metadata>;
+    }, parent: ResolvingMetadata) => Promise<Metadata>;
     Page: (props: {
         params: Promise<any>;
     }) => Promise<ReactNode>;
 };
+
+// @public
+export const UNTIL_TAG = "until_";
 
 // (No @packageDocumentation comment for this package)
 

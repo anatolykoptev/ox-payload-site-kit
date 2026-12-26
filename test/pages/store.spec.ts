@@ -1,10 +1,10 @@
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { pageUntil } from '../../src/pages/lifetime.js'
+import { pageUntil, UNTIL_TAG } from '../../src/pages/index.js'
 
 /**
  * `handler.cjs` over Next's real file store. The first case is the race it exists for: a page read the old rows, an editor published,
@@ -304,6 +304,59 @@ describe('the store of ready pages', () => {
     }
   })
 
+  // Through Next's own `IncrementalCache`, which makes the storage key and hands the status over. Mutations: keep a redirect (drop only 404)
+  // -> the first two cases RED; take no status for «not 200» -> «a plain page» RED; `leave` after the early return in `set` -> «lets go» RED.
+  describe('an answer that is not a page', () => {
+    const life = { ...as, route: { kind: 'APP_PAGE', sourceRoute: '/ready/[slug]/page' } }
+    const next = () => {
+      const { IncrementalCache } = load('next/dist/server/lib/incremental-cache')
+      const prerenderManifest = { dynamicRoutes: {}, notFoundRoutes: [], routes: {} }
+      return new IncrementalCache({
+        CurCacheHandler: load(handler),
+        dev: false,
+        flushToDisk: true,
+        fs: load('next/dist/server/lib/node-fs-methods').nodeFs,
+        maxMemoryCacheSize: 0,
+        minimalMode: false,
+        prerenderManifest,
+        previewProps: { previewModeId: 'x' },
+        requestHeaders: {},
+        serverDistDir: '/nowhere',
+      })
+    }
+    const files = () => readdirSync(root, { recursive: true }).filter((name) => String(name).endsWith('.html'))
+
+    it.each([307, 308, 404])('%i for a made-up address is not stored', async (status) => {
+      await next().set('/ready/section/99', page(status), life)
+      expect(await next().get('/ready/section/99', life)).toBeNull()
+      expect(files()).toEqual([])
+    })
+
+    it.each([200, undefined])('a plain page is stored (status %s)', async (status) => {
+      await next().set('/ready/a', { ...page(), status }, life)
+      expect(await next().get('/ready/a', life)).not.toBeNull()
+      expect(files()).toHaveLength(1)
+    })
+
+    it('takes the place of the page an address had, as after a rename', async () => {
+      await next().set('/ready/old-name', page(), life)
+      await next().set('/ready/old-name', page(308), life)
+      expect(await next().get('/ready/old-name', life)).toMatchObject({ value: { status: 308 } })
+    })
+
+    it('lets go of whoever waits for the build', async () => {
+      for (const name of ['1', '2', '3']) await next().get(`/ready/${name}`, life)
+      const went = vi.fn()
+      const waiting = next().get('/ready/4', life).then(went)
+      await new Promise((r) => setTimeout(r, 15))
+      expect(went).not.toHaveBeenCalled()
+      await next().set('/ready/1', page(308), life)
+      await new Promise((r) => setTimeout(r, 15))
+      expect(went).toHaveBeenCalled()
+      await waiting
+    })
+  })
+
   it('keeps the «no such document» read behind a missing address off the disk', async () => {
     const read = { data: { body: 'null', headers: {}, url: '' }, kind: 'FETCH', revalidate: 3600 }
     const how = { fetchCache: true, kind: 'FETCH', tags: ['pages_none'] }
@@ -318,7 +371,7 @@ describe('the store of ready pages', () => {
   it('does not show a page past the moment it named, and shows another one for its whole life', async () => {
     const life = { expire: 604_800, revalidate: 300 }
     const tagged = (...tags: string[]) => ({ ...page(), headers: { 'x-next-cache-tags': ['posts_list', ...tags, 'pages_a'].join(',') } })
-    const at = (seconds: number) => `until_${Math.floor(Date.now() / 1000) + seconds}`
+    const at = (seconds: number) => `${UNTIL_TAG}${Math.floor(Date.now() / 1000) + seconds}`
     const stored = async (key: string, data: object) => {
       await open(0).set(key, data, { ...as, cacheControl: life })
       return ((await open(0).get(key, as)) as { cacheControl: { expire: number; revalidate: number } }).cacheControl
@@ -374,11 +427,101 @@ describe('the store of ready pages', () => {
     expect(await store.get('/ready/1', as)).not.toBeNull()
   })
 
-  it('starts empty in a directory of its own', async () => {
-    await open(0).set('/ready/a', page(), as)
+  /** Another process over the same volume. */
+  const restart = async () => {
     delete (globalThis as { __pageCacheDir?: unknown }).__pageCacheDir
     await new Promise((r) => setTimeout(r, 3))
-    expect(await open(0).get('/ready/a', as)).toBeNull()
-    expect(readdirSync(root)).toHaveLength(1)
+    return open(0)
+  }
+
+  // Mutations, each RED: remove whatever is there at start; date nothing; remove nothing.
+  it('starts empty in a directory of its own, and leaves the store of a living process alone', async () => {
+    const serving = open(0)
+    await serving.set('/ready/a', page(), as)
+    const [first] = readdirSync(root)
+    // A new version that fails to start is started again and again.
+    for (let n = 0; n < 3; n++) expect(await (await restart()).get('/ready/a', as)).toBeNull()
+    expect(await serving.get('/ready/a', as)).not.toBeNull()
+
+    const old = new Date(Date.now() - 6 * 60_000)
+    for (const name of readdirSync(root)) utimesSync(join(root, name), old, old)
+    mkdirSync(join(root, 'gone'))
+    utimesSync(join(root, 'gone'), old, old)
+    // The four above are alive in this process and date their directories again at their next beat.
+    await vi.waitFor(() => expect(readdirSync(root)).not.toContain('gone'), { timeout: 3000 })
+    expect(readdirSync(root)).toContain(first)
+  })
+
+  describe('beside another version', () => {
+    const { tagsManifest } = load('next/dist/server/lib/incremental-cache/tags-manifest.external')
+    const list = () => join(root, 'beside/server/retired')
+    /** What Next passes for `revalidateTag(tag, 'max')`. */
+    const max = { expire: 31_536_000 }
+    const tagged = (tag: string) => ({ ...page(), headers: { 'x-next-cache-tags': tag } })
+    const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms))
+    const told = () => {
+      const [own] = readdirSync(root).filter((name) => name !== 'beside')
+      return readFileSync(join(root, own, 'server/retired'), 'utf8')
+    }
+    beforeEach(() => mkdirSync(join(root, 'beside/server'), { recursive: true }))
+
+    // An edit reaches one process. Mutations, each RED: `tell` writes nothing; `listen` skips the neighbour; `listen` reads only what was there first.
+    it('takes over what the other has retired', async () => {
+      const store = open(0)
+      for (const tag of ['pages_b', 'pages_c']) {
+        await store.set('/ready/a', tagged(tag), as)
+        await tick()
+        await store.revalidateTag([tag], { expire: 0 })
+        const said = told()
+        tagsManifest.delete(tag)
+        writeFileSync(list(), said)
+        expect(await open(0).get('/ready/a', as)).not.toBeNull()
+        await vi.waitFor(async () => expect(await open(0).get('/ready/a', as)).toBeNull(), { timeout: 3000 })
+      }
+    })
+
+    // The version being replaced may stop before its lists' time comes. Mutation: `tell` when the tag is retired, not when it is saved -> RED.
+    it('tells of every save at once, also when it waits with the list itself', async () => {
+      const store = open(0)
+      await store.revalidateTag(['posts_d'], max)
+      await store.revalidateTag(['posts_d'], max)
+      expect(told().match(/posts_d/g)).toHaveLength(2)
+    })
+
+    // Mutations, each RED: the last line of a tag wins; take over a mark the other made before this page was drawn.
+    it('does not bring back a page that was retired at once', async () => {
+      const store = open(0)
+      await store.set('/ready/a', tagged('pages_e'), as)
+      await tick()
+      await store.revalidateTag(['pages_e'], { expire: 0 })
+      writeFileSync(list(), `\n${JSON.stringify(['pages_e', { expire: 0 }])}\n\n${JSON.stringify(['pages_e', max])}\n`)
+      await tick(1300)
+      expect(await open(0).get('/ready/a', as)).toBeNull()
+    })
+
+    // A full volume cuts a line short. Mutations, each RED: one `attempt` for the whole list; count the bytes of a line that has no end yet.
+    it('hears on past a broken line, and a line that was still being written', async () => {
+      const store = open(0)
+      await store.set('/ready/a', tagged('pages_f'), as)
+      await store.set('/ready/b', tagged('pages_g'), as)
+      await tick()
+      const [f, g] = ['pages_f', 'pages_g'].map((tag) => JSON.stringify([tag, { expire: 0 }]))
+      writeFileSync(list(), `\n["pages_x\n${f}\n\n${g.slice(0, 9)}`)
+      await vi.waitFor(async () => expect(await open(0).get('/ready/a', as)).toBeNull(), { timeout: 3000 })
+      expect(await open(0).get('/ready/b', as)).not.toBeNull()
+      writeFileSync(list(), `\n["pages_x\n${f}\n\n${g}\n`)
+      await vi.waitFor(async () => expect(await open(0).get('/ready/b', as)).toBeNull(), { timeout: 3000 })
+    })
+
+    // The other took a paused process for gone. Mutation: date the directory without making it again -> RED.
+    it('starts its store anew when the other has removed it', async () => {
+      const store = open(0)
+      await store.set('/ready/a', page(), as)
+      const [own] = readdirSync(root).filter((name) => name !== 'beside')
+      rmSync(join(root, own), { recursive: true })
+      await vi.waitFor(() => expect(readdirSync(join(root, own))).toEqual(['server']), { timeout: 3000 })
+      await store.revalidateTag(['pages_h'], { expire: 0 })
+      expect(told()).toContain('pages_h')
+    })
   })
 })
