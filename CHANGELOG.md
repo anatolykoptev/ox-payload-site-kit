@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/anatolykoptev/ox-payload-site-kit/compare/v0.3.0...v0.4.0) (2026-12-26)
+
+
+### Features
+
+* **pages:** a page may be handed out past its moment while a new one is drawn ([#11](https://github.com/anatolykoptev/ox-payload-site-kit/issues/11)) ([bf4c7de](https://github.com/anatolykoptev/ox-payload-site-kit/commit/bf4c7def0ce4028002a48ce33330b428f745c838))
+
 ## [0.3.0](https://github.com/anatolykoptev/ox-payload-site-kit/compare/v0.2.0...v0.3.0) (2026-12-26)
 
 
