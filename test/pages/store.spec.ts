@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -37,7 +37,7 @@ type Store = {
   revalidateTag(tags: string[], how?: object): Promise<void>
   set(key: string, data: object, ctx: object): Promise<void>
 }
-const open = (memory: number): Store =>
+const open = (memory: number, serverDistDir = '/nowhere'): Store =>
   new (load(handler))({
     flushToDisk: true,
     fs: load('next/dist/server/lib/node-fs-methods').nodeFs,
@@ -278,6 +278,40 @@ describe('the store of ready pages', () => {
     await pageUntil(new Date(Date.now() - 60_000))
     await open(0).set('/ready/over', { ...page(), headers: { 'x-next-cache-tags': tagged_.join(',') } }, as)
     expect(await open(0).get('/ready/over', as)).toBeNull()
+  })
+
+  // Mutation: keep `flushToDisk` when there is no directory -> RED.
+  it('keeps pages in memory only when its directory cannot be written to', async () => {
+    const own = join(root, 'next')
+    vi.stubEnv('PAGE_CACHE_DIR', join(root, 'not-mounted'))
+    delete load.cache[load.resolve(handler)]
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const store = open(1_000_000, own)
+    await store.set('/ready/a', page(), as)
+    expect(await store.get('/ready/a', as)).not.toBeNull()
+    expect(readdirSync(root)).toEqual([])
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('page cache: start failed'))
+    log.mockRestore()
+  })
+
+  // Mutation: let `write` throw -> RED.
+  it('does not fail a render when the volume refuses a write', async () => {
+    writeFileSync(join(root, 'file'), '')
+    ;(globalThis as { __pageCacheDir?: string }).__pageCacheDir = join(root, 'file')
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await expect(open(0).set('/ready/a', page(), as)).resolves.toBeUndefined()
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('page cache: write failed'))
+    log.mockRestore()
+  })
+
+  // Mutation: drop `!root` in `get` -> the fourth page waits for a place, RED.
+  it('is Next’s own store when PAGE_CACHE_DIR is unset: nothing waits', async () => {
+    vi.stubEnv('PAGE_CACHE_DIR', '')
+    delete load.cache[load.resolve(handler)]
+    const store = open(1_000_000, join(root, 'next'))
+    for (const name of ['1', '2', '3', '4']) expect(await store.get(`/ready/${name}`, as)).toBeNull()
+    await store.set('/ready/1', page(), as)
+    expect(await store.get('/ready/1', as)).not.toBeNull()
   })
 
   it('starts empty in a directory of its own', async () => {

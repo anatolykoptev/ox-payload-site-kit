@@ -84,3 +84,19 @@ it('a page that tries to change the shared list fails there and then', async () 
   const [row] = await keptRead(async () => [{ photos: [1] }], ['five'], options)()
   expect(() => row.photos.push(2)).toThrow(TypeError)
 })
+
+// Mutation: read with `read` itself instead of the shared read -> RED.
+it('reads twice for ten pages asking at once, not ten times', async () => {
+  const read = vi.fn(async () => ['row'])
+  const list = keptRead(read, ['six'], options)
+  await Promise.all(Array.from({ length: 10 }, () => list()))
+  expect(read.mock.calls.length).toBeLessThanOrEqual(2)
+})
+
+// Mutation: a shelf per call of keptRead instead of one for the process -> RED.
+it('serves one list to every bundle that loads it', async () => {
+  await keptRead(async () => ['first'], ['seven'], options)()
+  const other = vi.fn(async () => ['second'])
+  expect(await keptRead(other, ['seven'], options)()).toEqual(['first'])
+  expect(other).not.toHaveBeenCalled()
+})
