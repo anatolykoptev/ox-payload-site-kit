@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -427,11 +427,48 @@ describe('the store of ready pages', () => {
     expect(await store.get('/ready/1', as)).not.toBeNull()
   })
 
-  it('starts empty in a directory of its own', async () => {
-    await open(0).set('/ready/a', page(), as)
+  /** Another process over the same volume. */
+  const restart = async () => {
     delete (globalThis as { __pageCacheDir?: unknown }).__pageCacheDir
     await new Promise((r) => setTimeout(r, 3))
-    expect(await open(0).get('/ready/a', as)).toBeNull()
-    expect(readdirSync(root)).toHaveLength(1)
+    return open(0)
+  }
+
+  // Mutations, each RED: remove whatever is there at start; date nothing; remove nothing.
+  it('starts empty in a directory of its own, and leaves the store of a living process alone', async () => {
+    const serving = open(0)
+    await serving.set('/ready/a', page(), as)
+    const [first] = readdirSync(root)
+    // A new version that fails to start is started again and again.
+    for (let n = 0; n < 3; n++) expect(await (await restart()).get('/ready/a', as)).toBeNull()
+    expect(await serving.get('/ready/a', as)).not.toBeNull()
+
+    const old = new Date(Date.now() - 6 * 60_000)
+    for (const name of readdirSync(root)) utimesSync(join(root, name), old, old)
+    mkdirSync(join(root, 'gone'))
+    utimesSync(join(root, 'gone'), old, old)
+    // The four above are alive in this process and date their directories again at their next beat.
+    await vi.waitFor(() => expect(readdirSync(root)).not.toContain('gone'), { timeout: 3000 })
+    expect(readdirSync(root)).toContain(first)
+  })
+
+  // An edit reaches one process. Mutations, each RED: `tell` writes nothing; `listen` skips the neighbour; `listen` reads only what was there first.
+  it('takes over what the process beside it has retired', async () => {
+    const { tagsManifest } = load('next/dist/server/lib/incremental-cache/tags-manifest.external')
+    const store = open(0)
+    const said = async (tag: string) => {
+      await store.revalidateTag([tag], { expire: 0 })
+      const [own] = readdirSync(root).filter((name) => name !== 'beside')
+      tagsManifest.delete(tag)
+      return readFileSync(join(root, own, 'server/retired'), 'utf8')
+    }
+    mkdirSync(join(root, 'beside/server'), { recursive: true })
+    for (const tag of ['pages_a', 'pages_b']) {
+      await store.set('/ready/a', { ...page(), headers: { 'x-next-cache-tags': tag } }, as)
+      await new Promise((r) => setTimeout(r, 5))
+      writeFileSync(join(root, 'beside/server/retired'), await said(tag))
+      expect(await open(0).get('/ready/a', as)).not.toBeNull()
+      await vi.waitFor(async () => expect(await open(0).get('/ready/a', as)).toBeNull(), { timeout: 3000 })
+    }
   })
 })

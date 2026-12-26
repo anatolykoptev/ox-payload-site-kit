@@ -2,14 +2,15 @@
  * Where Next keeps stored pages and cached reads (`cacheHandler`, set by `withStoredPages`): its own file store, moved out of `.next/` to the
  * volume at `PAGE_CACHE_DIR`, so that it works with a read-only container root. Unset (a build, a laptop) it stays in Next's own folder.
  *
- * Each process starts empty, in a directory of its own: which tags were retired is known only in memory, so a page left by an earlier
- * process could be one an editor has since changed, and a page of an earlier build links to files this build does not have. So the
- * directory is this site's alone: everything in it is removed at start.
+ * Each process starts empty, in a directory of its own: a page of an earlier build links to files this build does not have, and may be one an
+ * editor has since changed. The version being replaced may go on serving for minutes while the new one draws its pages, so each leaves the
+ * other its store, and tells it which tags it retired: an edit reaches only the process that saved it. The volume is this site's alone:
+ * whatever no process keeps alive is removed.
  *
  * An entry is dated by the request that made it, not by the moment it was written. Next dates it at the write, so a page that was being
  * built while an editor published counts as newer than that publish and keeps the text from before it for as long as it is stored.
  */
-const { mkdirSync, readdirSync, rmSync } = require('node:fs')
+const { appendFileSync, mkdirSync, readdirSync, readFileSync, rm, statSync, utimesSync } = require('node:fs')
 const { join } = require('node:path')
 const FileStore = require('next/dist/server/lib/incremental-cache/file-system-cache').default
 const { areTagsExpired, areTagsStale, tagsManifest } = require('next/dist/server/lib/incremental-cache/tags-manifest.external')
@@ -57,18 +58,61 @@ const clock = () => performance.timeOrigin + performance.now()
  */
 const missing = (data) => (data?.kind === 'FETCH' ? (data.data.body ?? 'null') === 'null' : (data?.status ?? 200) !== 200)
 
+const BEAT_MS = 1000
+/** A living process dates its directory at every beat. One silent for this long is gone. */
+const GONE_MS = 5 * 60_000
+/** By neighbour: how much of its list of retired tags has been taken over. */
+const heard = new Map()
+function beat(name) {
+  try {
+    const now = new Date()
+    utimesSync(join(root, name), now, now)
+    for (const other of readdirSync(root)) {
+      if (other === name) continue
+      const dir = join(root, other)
+      if (now - statSync(dir).mtimeMs > GONE_MS) {
+        rm(dir, { force: true, recursive: true }, () => heard.delete(other))
+        continue
+      }
+      const said = read(join(dir, 'server', 'retired'))
+      for (const line of said.slice(heard.get(other)).split('\n')) if (line) tagsManifest.set(...JSON.parse(line))
+      heard.set(other, said.length)
+    }
+  } catch (error) {
+    failed('looking at the stores beside this one', error)
+  }
+}
+function tell(tag) {
+  const own = directory()
+  if (!own) return
+  try {
+    appendFileSync(join(own, 'retired'), `${JSON.stringify([tag, tagsManifest.get(tag)])}\n`)
+  } catch (error) {
+    failed('writing a retired tag', error)
+  }
+}
+/** Nothing retired there yet. */
+const read = (list) => {
+  try {
+    return readFileSync(list, 'utf8')
+  } catch {
+    return ''
+  }
+}
+
 /** This process's directory, or null when there is none to write to. */
 function directory() {
   if (globalThis.__pageCacheDir === undefined) {
     globalThis.__pageCacheDir = null
     if (root) {
       try {
-        const left = readdirSync(root)
-        const own = join(root, `${Date.now()}-${process.pid}`, 'server')
-        mkdirSync(own, { recursive: true })
+        const name = `${Date.now()}-${process.pid}`
+        const own = join(root, name, 'server')
+        // Not `recursive`: a volume that is not mounted is not made up.
+        for (const dir of [join(root, name), own]) mkdirSync(dir)
         globalThis.__pageCacheDir = own
-        // The container this one replaces may still be serving: a page it loses here it renders again.
-        for (const name of left) rmSync(join(root, name), { force: true, recursive: true })
+        beat(name)
+        setInterval(beat, BEAT_MS, name).unref()
       } catch (error) {
         failed('start', error)
       }
@@ -157,6 +201,7 @@ module.exports = class PageStore extends FileStore {
   async revalidateTag(tags, how) {
     const retire = async (tag) => {
       await super.revalidateTag(tag, how)
+      tell(tag)
       if (root && (lists.has(tag) || how?.expire)) lists.set(tag, { at: performance.now(), mark: tagsManifest.get(tag) })
     }
     for (const tag of [tags].flat()) {

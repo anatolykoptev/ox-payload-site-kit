@@ -11,8 +11,8 @@ rendered per request as before, so a page you leave out is slow, never wrong.
 | `ox-payload-site-kit/pages/config`  | `withStoredPages`                                                                                                     |
 | `ox-payload-site-kit/pages/handler` | Next's cache handler. `withStoredPages` points at it; you do not import it                                            |
 
-Run one instance of the site per store: which tags an editor's change retired is known only in the memory of the process
-that handled it.
+Two processes may share the volume while a new version takes over from the old one: each has a store of its own and hears
+within a second which tags the other has retired. So the new version can draw its pages before it is given readers.
 
 ## 1. Config
 
@@ -44,7 +44,8 @@ volumes:
   page-cache:
 ```
 
-- The directory belongs to this site alone: **everything in it is removed when the process starts.**
+- The directory belongs to this site alone: **whatever no process of the site keeps alive is removed**, the store of a
+  version that was replaced five minutes after it stopped. Leave room for two.
 - It must exist. When it cannot be read or written, pages are kept in memory only and the log says `page cache: … failed`.
 - Set it in production. Unset (a build, a laptop), Next keeps pages in `.next/`, where they outlive a restart while the
   knowledge of what was retired does not.
