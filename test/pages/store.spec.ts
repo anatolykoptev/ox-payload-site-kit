@@ -248,12 +248,62 @@ describe('the store of ready pages', () => {
     expect(await open(0).get('/ready/none', as)).toBeNull()
   })
 
+  // Mutation: drop every 404 and keep every «no such document» read off the disk -> both cases RED.
+  it.each([
+    ['memory', 1_000_000],
+    ['disk', 0],
+  ])('shows a deleted page as gone, not the text it had (%s)', async (_where, memory) => {
+    const ask = () => open(memory).get('/ready/gone', as) as Promise<{ lastModified: number; value: { status: number } }>
+    const stale = (entry: { lastModified: number }) =>
+      load('next/dist/server/lib/incremental-cache/tags-manifest.external').areTagsStale(['posts_list'], entry.lastModified) as boolean
+    await open(memory).set('/ready/gone', page(), as)
+    await new Promise((r) => setTimeout(r, 15))
+    await open(memory).revalidateTag(['posts_list'], { expire: 86_400 })
+    await new Promise((r) => setTimeout(r, 15))
+    const served: number[] = []
+    let rebuilds = 0
+    for (const _round of [1, 2, 3]) {
+      const request = open(memory)
+      const entry = (await request.get('/ready/gone', as)) as Awaited<ReturnType<typeof ask>>
+      served.push(entry.value.status)
+      if (!stale(entry)) continue
+      rebuilds++
+      await request.set('/ready/gone', page(404), as)
+      await new Promise((r) => setTimeout(r, 15))
+    }
+    // The old page once more, as with any list change; then the 404, which is not rebuilt again.
+    expect([served, rebuilds]).toEqual([[200, 404, 404], 1])
+    // And a 404 that replaced a page is replaced in turn, not left stale.
+    await open(memory).revalidateTag(['pages_a'], { expire: 86_400 })
+    await new Promise((r) => setTimeout(r, 15))
+    const again = open(memory)
+    await again.set('/ready/gone', page(404), as)
+    expect(stale(await ask())).toBe(false)
+  })
+
+  it.each([
+    ['memory', 1_000_000],
+    ['disk', 0],
+  ])('answers «no such document» for a document that was deleted (%s)', async (_where, memory) => {
+    const read = (body?: string) => ({ data: { body, headers: {}, url: '' }, kind: 'FETCH', revalidate: 3600 })
+    const how = { fetchCache: true, kind: 'FETCH', tags: ['posts_one'] }
+    for (const gone of ['null', undefined]) {
+      await open(memory).set(`read-${gone}`, read('{}'), how)
+      await open(memory).set(`read-${gone}`, read(gone), how)
+      const entry = (await open(memory).get(`read-${gone}`, how)) as { value: { data: { body?: string } } }
+      expect(entry.value.data.body).toBe(gone)
+    }
+  })
+
   it('keeps the «no such document» read behind a missing address off the disk', async () => {
     const read = { data: { body: 'null', headers: {}, url: '' }, kind: 'FETCH', revalidate: 3600 }
     const how = { fetchCache: true, kind: 'FETCH', tags: ['pages_none'] }
     await open(1_000_000).set('read-none', read, how)
+    // Read again when stale: still no file, though there is now something in memory for the key.
+    await open(1_000_000).set('read-none', read, how)
+    await open(1_000_000).set('read-undefined', { ...read, data: { headers: {}, url: '' } }, how)
     expect(await open(1_000_000).get('read-none', how)).toMatchObject({ value: read })
-    expect(readdirSync(root, { recursive: true }).filter((name) => String(name).includes('read-none'))).toEqual([])
+    expect(readdirSync(root, { recursive: true }).filter((name) => String(name).includes('read-'))).toEqual([])
   })
 
   it('does not show a page past the moment it named, and shows another one for its whole life', async () => {

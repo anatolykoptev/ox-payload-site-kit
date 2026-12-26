@@ -51,6 +51,8 @@ const leave = (key) => {
 }
 const turn = (key) => (building.size < BUILDS || building.has(key) ? enter(key) : new Promise((go) => queue.push({ go, key })))
 const clock = () => performance.timeOrigin + performance.now()
+/** A missing address, or a read that found no document. */
+const missing = (data) => data?.status === 404 || (data?.kind === 'FETCH' && (data.data.body ?? 'null') === 'null')
 
 /** This process's directory, or null when there is none to write to. */
 function directory() {
@@ -117,13 +119,23 @@ module.exports = class PageStore extends FileStore {
     return areTagsExpired(tagsOf(entry, ctx), lastModified) ? null : { ...entry, lastModified }
   }
 
+  /** Whether a page or a document is stored for this key. A «no such document» kept in memory only is not one. */
+  has(key, kind) {
+    const kept = FileStore.memoryCache?.get(key)
+    if (kept && !(kind === 'FETCH' && missing(kept.value))) return true
+    const file = kind === 'FETCH' ? key : `${key}.${kind === 'APP_ROUTE' ? 'body' : 'html'}`
+    return this.fs.existsSync(this.getFilePath(file, kind))
+  }
+
   async set(key, data, ctx) {
     leave(key)
     // Anyone can ask for any address: a stored 404 per address would fill the disk, and so would the «no such document» read behind it.
-    if (data && data.status === 404) return
+    // But where a page or a document was stored, «gone» takes its place: dropped, the old one would be shown again after every rebuild.
+    const nothing = missing(data) && !this.has(key, data.kind)
+    if (nothing && data.kind !== 'FETCH') return
     const { asked } = this
     if (data && data.kind === 'FETCH') {
-      if (data.data.body !== 'null') return this.write(key, { ...data, asked }, ctx)
+      if (!nothing) return this.write(key, { ...data, asked }, ctx)
       if (FileStore.memoryCache) FileStore.memoryCache.set(key, { lastModified: asked, value: data })
       return
     }

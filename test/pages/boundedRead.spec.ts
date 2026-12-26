@@ -24,6 +24,10 @@ it('answers with an entry Next would reject, and does not store it', async () =>
   expect(stored).toEqual(['small'])
 })
 
+it('takes a read that found nothing', async () => {
+  expect(await boundedRead(async () => undefined, ['none'], options)()).toBeFalsy()
+})
+
 it('leaves any other failure a failure', async () => {
   const failing = boundedRead(
     async () => {

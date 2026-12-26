@@ -29,7 +29,7 @@ export function boundedRead<A extends unknown[], R>(
   const cached = cachedRead(
     async (...args: A) => {
       const value = await shared(...args)
-      const bytes = Buffer.byteLength(JSON.stringify(value))
+      const bytes = Buffer.byteLength(JSON.stringify(value) ?? '')
       if (bytes > CACHE_ENTRY_LIMIT) throw new Oversize(keys.join(':'), bytes, value)
       return value
     },

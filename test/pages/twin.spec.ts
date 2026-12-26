@@ -20,6 +20,13 @@ it('tells the page that nothing, or one fixed query, was asked of it', async () 
   }
 })
 
+// Mutation: call the page's generateMetadata with the props alone -> RED.
+it('hands the page what Next resolved above it', async () => {
+  const twin = twinOf({ default: () => null, generateMetadata: async (_: any, parent?: any) => ({ openGraph: (await parent).openGraph }) })
+  const parent = Promise.resolve({ openGraph: { siteName: 'above' } }) as any
+  expect(await twin.generateMetadata(props, parent)).toEqual({ openGraph: { siteName: 'above' } })
+})
+
 it('keeps the metadata a page declares without a function', async () => {
   expect(await twinOf({ default: () => null, metadata: { title: 'fixed' } }).generateMetadata(props)).toEqual({ title: 'fixed' })
 })
