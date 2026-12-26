@@ -452,23 +452,76 @@ describe('the store of ready pages', () => {
     expect(readdirSync(root)).toContain(first)
   })
 
-  // An edit reaches one process. Mutations, each RED: `tell` writes nothing; `listen` skips the neighbour; `listen` reads only what was there first.
-  it('takes over what the process beside it has retired', async () => {
+  describe('beside another version', () => {
     const { tagsManifest } = load('next/dist/server/lib/incremental-cache/tags-manifest.external')
-    const store = open(0)
-    const said = async (tag: string) => {
-      await store.revalidateTag([tag], { expire: 0 })
+    const list = () => join(root, 'beside/server/retired')
+    /** What Next passes for `revalidateTag(tag, 'max')`. */
+    const max = { expire: 31_536_000 }
+    const tagged = (tag: string) => ({ ...page(), headers: { 'x-next-cache-tags': tag } })
+    const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms))
+    const told = () => {
       const [own] = readdirSync(root).filter((name) => name !== 'beside')
-      tagsManifest.delete(tag)
       return readFileSync(join(root, own, 'server/retired'), 'utf8')
     }
-    mkdirSync(join(root, 'beside/server'), { recursive: true })
-    for (const tag of ['pages_a', 'pages_b']) {
-      await store.set('/ready/a', { ...page(), headers: { 'x-next-cache-tags': tag } }, as)
-      await new Promise((r) => setTimeout(r, 5))
-      writeFileSync(join(root, 'beside/server/retired'), await said(tag))
-      expect(await open(0).get('/ready/a', as)).not.toBeNull()
+    beforeEach(() => mkdirSync(join(root, 'beside/server'), { recursive: true }))
+
+    // An edit reaches one process. Mutations, each RED: `tell` writes nothing; `listen` skips the neighbour; `listen` reads only what was there first.
+    it('takes over what the other has retired', async () => {
+      const store = open(0)
+      for (const tag of ['pages_b', 'pages_c']) {
+        await store.set('/ready/a', tagged(tag), as)
+        await tick()
+        await store.revalidateTag([tag], { expire: 0 })
+        const said = told()
+        tagsManifest.delete(tag)
+        writeFileSync(list(), said)
+        expect(await open(0).get('/ready/a', as)).not.toBeNull()
+        await vi.waitFor(async () => expect(await open(0).get('/ready/a', as)).toBeNull(), { timeout: 3000 })
+      }
+    })
+
+    // The version being replaced may stop before its lists' time comes. Mutation: `tell` when the tag is retired, not when it is saved -> RED.
+    it('tells of every save at once, also when it waits with the list itself', async () => {
+      const store = open(0)
+      await store.revalidateTag(['posts_d'], max)
+      await store.revalidateTag(['posts_d'], max)
+      expect(told().match(/posts_d/g)).toHaveLength(2)
+    })
+
+    // Mutations, each RED: the last line of a tag wins; take over a mark the other made before this page was drawn.
+    it('does not bring back a page that was retired at once', async () => {
+      const store = open(0)
+      await store.set('/ready/a', tagged('pages_e'), as)
+      await tick()
+      await store.revalidateTag(['pages_e'], { expire: 0 })
+      writeFileSync(list(), `\n${JSON.stringify(['pages_e', { expire: 0 }])}\n\n${JSON.stringify(['pages_e', max])}\n`)
+      await tick(1300)
+      expect(await open(0).get('/ready/a', as)).toBeNull()
+    })
+
+    // A full volume cuts a line short. Mutations, each RED: one `attempt` for the whole list; count the bytes of a line that has no end yet.
+    it('hears on past a broken line, and a line that was still being written', async () => {
+      const store = open(0)
+      await store.set('/ready/a', tagged('pages_f'), as)
+      await store.set('/ready/b', tagged('pages_g'), as)
+      await tick()
+      const [f, g] = ['pages_f', 'pages_g'].map((tag) => JSON.stringify([tag, { expire: 0 }]))
+      writeFileSync(list(), `\n["pages_x\n${f}\n\n${g.slice(0, 9)}`)
       await vi.waitFor(async () => expect(await open(0).get('/ready/a', as)).toBeNull(), { timeout: 3000 })
-    }
+      expect(await open(0).get('/ready/b', as)).not.toBeNull()
+      writeFileSync(list(), `\n["pages_x\n${f}\n\n${g}\n`)
+      await vi.waitFor(async () => expect(await open(0).get('/ready/b', as)).toBeNull(), { timeout: 3000 })
+    })
+
+    // The other took a paused process for gone. Mutation: date the directory without making it again -> RED.
+    it('starts its store anew when the other has removed it', async () => {
+      const store = open(0)
+      await store.set('/ready/a', page(), as)
+      const [own] = readdirSync(root).filter((name) => name !== 'beside')
+      rmSync(join(root, own), { recursive: true })
+      await vi.waitFor(() => expect(readdirSync(join(root, own))).toEqual(['server']), { timeout: 3000 })
+      await store.revalidateTag(['pages_h'], { expire: 0 })
+      expect(told()).toContain('pages_h')
+    })
   })
 })
