@@ -52,12 +52,27 @@
     "./contracts": {
       "types": "./dist/contracts/index.d.ts",
       "import": "./dist/contracts/index.js"
+    },
+    "./pages": {
+      "types": "./dist/pages/index.d.ts",
+      "import": "./dist/pages/index.js"
+    },
+    "./pages/proxy": {
+      "types": "./dist/pages/proxy.d.ts",
+      "import": "./dist/pages/proxy.js"
+    },
+    "./pages/config": {
+      "types": "./dist/pages/config.d.ts",
+      "default": "./dist/pages/config.js"
+    },
+    "./pages/handler": {
+      "default": "./dist/pages/handler.cjs"
     }
   },
   "scripts": {
-    "api:check": "api-extractor run -c api-extractor.util.json && api-extractor run -c api-extractor.llms.json && api-extractor run -c api-extractor.jsonld.json && api-extractor run -c api-extractor.jsonld-react.json && api-extractor run -c api-extractor.hours.json && api-extractor run -c api-extractor.contracts.json",
-    "api:update": "api-extractor run --local -c api-extractor.util.json && api-extractor run --local -c api-extractor.llms.json && api-extractor run --local -c api-extractor.jsonld.json && api-extractor run --local -c api-extractor.jsonld-react.json && api-extractor run --local -c api-extractor.hours.json && api-extractor run --local -c api-extractor.contracts.json",
-    "build": "rimraf dist && tsc -p tsconfig.build.json",
+    "api:check": "api-extractor run -c api-extractor.util.json && api-extractor run -c api-extractor.llms.json && api-extractor run -c api-extractor.jsonld.json && api-extractor run -c api-extractor.jsonld-react.json && api-extractor run -c api-extractor.hours.json && api-extractor run -c api-extractor.contracts.json && api-extractor run -c api-extractor.pages.json && api-extractor run -c api-extractor.pages-proxy.json && api-extractor run -c api-extractor.pages-config.json",
+    "api:update": "api-extractor run --local -c api-extractor.util.json && api-extractor run --local -c api-extractor.llms.json && api-extractor run --local -c api-extractor.jsonld.json && api-extractor run --local -c api-extractor.jsonld-react.json && api-extractor run --local -c api-extractor.hours.json && api-extractor run --local -c api-extractor.contracts.json && api-extractor run --local -c api-extractor.pages.json && api-extractor run --local -c api-extractor.pages-proxy.json && api-extractor run --local -c api-extractor.pages-config.json",
+    "build": "rimraf dist && tsc -p tsconfig.build.json && cp src/pages/handler.cjs dist/pages/",
     "clean": "rimraf dist tsconfig.tsbuildinfo",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
