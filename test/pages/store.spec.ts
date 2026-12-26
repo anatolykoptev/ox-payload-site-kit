@@ -309,7 +309,8 @@ describe('the store of ready pages', () => {
     vi.stubEnv('PAGE_CACHE_DIR', '')
     delete load.cache[load.resolve(handler)]
     const store = open(1_000_000, join(root, 'next'))
-    for (const name of ['1', '2', '3', '4']) expect(await store.get(`/ready/${name}`, as)).toBeNull()
+    const asked = Promise.all(['1', '2', '3', '4'].map((name) => store.get(`/ready/${name}`, as)))
+    expect(await Promise.race([asked, new Promise((r) => setTimeout(r, 1000, 'still waiting'))])).toEqual([null, null, null, null])
     await store.set('/ready/1', page(), as)
     expect(await store.get('/ready/1', as)).not.toBeNull()
   })
