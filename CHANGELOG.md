@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/anatolykoptev/ox-payload-site-kit/compare/v0.2.0...v0.3.0) (2026-12-26)
+
+
+### Features
+
+* **pages:** a new version draws its pages beside the one it replaces ([#9](https://github.com/anatolykoptev/ox-payload-site-kit/issues/9)) ([386d040](https://github.com/anatolykoptev/ox-payload-site-kit/commit/386d04088f1ca73cda547f1c3337576aa22bc158))
+
 ## [0.2.0](https://github.com/anatolykoptev/ox-payload-site-kit/compare/v0.1.1...v0.2.0) (2026-12-26)
 
 
