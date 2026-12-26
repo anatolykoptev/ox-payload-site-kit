@@ -28,7 +28,7 @@ const FileStore = require('next/dist/server/lib/incremental-cache/file-system-ca
 const { areTagsExpired, areTagsStale, tagsManifest } = require('next/dist/server/lib/incremental-cache/tags-manifest.external')
 
 const root = process.env.PAGE_CACHE_DIR
-const UNTIL = /(?:^|,)until_(\d+)(?=,|$)/g // UNTIL_TAG in lifetime.ts; store.spec.ts holds them together
+const UNTIL = /(?:^|,)until_(\d+)(?:_(\d+))?(?=,|$)/g // UNTIL_TAG in lifetime.ts; store.spec.ts holds them together
 const failed = (what, error) => console.error(`page cache: ${what} failed (${error?.code || error})`)
 
 /**
@@ -219,14 +219,16 @@ class PageStore extends FileStore {
       if (FileStore.memoryCache) FileStore.memoryCache.set(key, { lastModified: asked, value: data })
       return
     }
-    // A page that says until when it is right (`lifetime.ts`) is not shown after that, even once. When a render fails, Next puts
-    // the old page back with a new date: past its moment it is not taken, or an ended offer would show for as long as renders fail.
+    // A page that says until when it is right (`lifetime.ts`) is not shown after that, or only as late as it allows. When a render fails,
+    // Next puts the old page back with a new date: past its moment it is not taken, or an ended offer would show for as long as renders fail.
     const life = ctx.cacheControl
     const tags = String(data?.headers?.['x-next-cache-tags'] || '')
-    const left = Math.floor((Math.min(...[...tags.matchAll(UNTIL)].map((found) => found[1] * 1000)) - asked) / 1000)
-    const cap = (seconds) => (typeof seconds === 'number' ? Math.min(seconds, left) : left)
+    const moments = [...tags.matchAll(UNTIL)].map(([, at, late = 0]) => ({ end: +at + +late, right: +at }))
+    const until = (what) => Math.floor(Math.min(...moments.map((moment) => moment[what])) - asked / 1000)
+    const left = until('right')
+    const cap = (seconds, most) => (typeof seconds === 'number' ? Math.min(seconds, most) : most)
     if (left <= 0) return
-    const limit = life && left < Infinity ? { expire: cap(life.expire), revalidate: cap(life.revalidate) } : {}
+    const limit = life && left < Infinity ? { expire: cap(life.expire, until('end')), revalidate: cap(life.revalidate, left) } : {}
     return this.write(key, data, life ? { ...ctx, cacheControl: { ...life, ...limit, asked } } : ctx)
   }
 

@@ -79,6 +79,8 @@ A read that answers `undefined` (`docs[0]` of an unknown address) comes back fro
 
 A page that depends on the clock or on data with no publish hook says so: `await pageLifetime(600)` renders it anew
 after ten minutes (a visitor may see the old one once), and `await pageUntil(date)` never shows it after that moment.
+When many pages share the moment (midnight), `await pageUntil(date, 86_400)` lets each be shown for a day more while it is drawn anew,
+so its visitors do not all wait at once.
 
 ## 4. Twin routes
 

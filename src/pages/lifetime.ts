@@ -11,12 +11,16 @@ export const pageLifetime = (seconds: number): Promise<number> =>
 /** Puts tags on the stored page for reads that carry none of their own (a plain `payload.find`). */
 export const pageTags = (tags: string[]): Promise<number> => cachedRead(async () => 0, ['page-tags', ...tags], { tags })()
 
-/** The start of the tag that carries the moment (whole seconds follow); `handler.cjs` reads it, `store.spec.ts` holds the two together. */
+/** The start of the tag that carries the moment and `late` (`until_<seconds>_<late>`); `handler.cjs` reads it, `store.spec.ts` holds them together. */
 export const UNTIL_TAG = 'until_'
 
 /**
  * After `moment` the stored page is wrong (an event is over, an offer has ended), so it is not shown even once: the next visitor waits for a
  * new one. Every other page may be shown once past its lifetime while it is rendered anew, so most readers never wait. Take the moment from
  * the same clock reading the page chose its content by.
+ *
+ * `late`: for so many seconds more the page may be handed out while a new one is drawn behind the visitor's back. For a moment that many
+ * pages share (the end of the day): otherwise all their visitors wait at once for the one thread that draws them.
  */
-export const pageUntil = (moment: Date): Promise<number> => pageTags([UNTIL_TAG + Math.floor(moment.getTime() / 1000)])
+export const pageUntil = (moment: Date, late = 0): Promise<number> =>
+  pageTags([UNTIL_TAG + Math.floor(moment.getTime() / 1000) + (late > 0 ? `_${Math.floor(late)}` : '')])
