@@ -43,7 +43,7 @@ const open = (memory: number, serverDistDir = '/nowhere'): Store =>
     fs: load('next/dist/server/lib/node-fs-methods').nodeFs,
     maxMemoryCacheSize: memory,
     revalidatedTags: [],
-    serverDistDir: '/nowhere',
+    serverDistDir,
   })
 const expired = (entry: { lastModified: number }) =>
   load('next/dist/server/lib/incremental-cache/tags-manifest.external').areTagsExpired(['pages_a'], entry.lastModified) as boolean
