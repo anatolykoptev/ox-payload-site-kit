@@ -1,0 +1,22 @@
+import { cachedRead } from './cachedRead.js'
+
+/**
+ * How long this page may be served before Next renders it again behind the visitor's back. A stored page lives as long as the
+ * shortest-lived cached read it made, so a page that depends on the clock or on data with no publish hook says so with this. A change in the
+ * CMS does not wait for it: the hooks retire the page's tags at once.
+ */
+export const pageLifetime = (seconds: number): Promise<number> =>
+  cachedRead(async () => seconds, ['page-lifetime', String(seconds)], { revalidate: seconds })()
+
+/** Puts tags on the stored page for reads that carry none of their own (a plain `payload.find`). */
+export const pageTags = (tags: string[]): Promise<number> => cachedRead(async () => 0, ['page-tags', ...tags], { tags })()
+
+/** The tag that carries the moment; `handler.cjs` reads it, `store.spec.ts` holds the two together. */
+const UNTIL_TAG = 'until_'
+
+/**
+ * After `moment` the stored page is wrong (an event is over, an offer has ended), so it is not shown even once: the next visitor waits for a
+ * new one. Every other page may be shown once past its lifetime while it is rendered anew, so most readers never wait. Take the moment from
+ * the same clock reading the page chose its content by.
+ */
+export const pageUntil = (moment: Date): Promise<number> => pageTags([UNTIL_TAG + Math.floor(moment.getTime() / 1000)])

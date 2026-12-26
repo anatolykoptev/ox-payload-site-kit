@@ -12,4 +12,5 @@ Root documents:
 
 Documents:
 
+- [stored-pages](stored-pages.md): render a page once for every visitor; how a site takes `./pages`
 - [t2-prior-art](t2-prior-art.md): prior art adopted, ported or written for the core modules

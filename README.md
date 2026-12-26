@@ -8,14 +8,20 @@ reports in `etc/` make every public-surface change visible.
 
 ## Implemented subpaths
 
-| Import                             | Status                                          |
-| ---------------------------------- | ----------------------------------------------- |
-| `ox-payload-site-kit/util`         | `orNull` and `nonBlank`                         |
-| `ox-payload-site-kit/llms`         | `renderLlmsTxt`                                 |
-| `ox-payload-site-kit/jsonld`       | `prune`, `graphLd`, builders, `jsonLdString`    |
-| `ox-payload-site-kit/jsonld/react` | `JsonLd` component                              |
-| `ox-payload-site-kit/hours`        | `parseHoursRange`, `parseDays`, `displayHours`  |
-| `ox-payload-site-kit/contracts`    | Cookie, attribute and analytics-event constants |
+| Import                              | Status                                          |
+| ----------------------------------- | ----------------------------------------------- |
+| `ox-payload-site-kit/util`          | `orNull` and `nonBlank`                         |
+| `ox-payload-site-kit/llms`          | `renderLlmsTxt`                                 |
+| `ox-payload-site-kit/jsonld`        | `prune`, `graphLd`, builders, `jsonLdString`    |
+| `ox-payload-site-kit/jsonld/react`  | `JsonLd` component                              |
+| `ox-payload-site-kit/hours`         | `parseHoursRange`, `parseDays`, `displayHours`  |
+| `ox-payload-site-kit/contracts`     | Cookie, attribute and analytics-event constants |
+| `ox-payload-site-kit/pages`         | Cached reads, page lifetime and stored twins    |
+| `ox-payload-site-kit/pages/proxy`   | `storedPage`, the rewrite to a stored page      |
+| `ox-payload-site-kit/pages/config`  | `withStoredPages`                               |
+| `ox-payload-site-kit/pages/handler` | Next's cache handler                            |
+
+A page is rendered once for every visitor and again when an editor changes it: see [stored pages](docs/stored-pages.md).
 
 JSON-LD graph wrappers are spliced only at `graphLd`'s top level; a wrapper nested under a property stays nested.
 
