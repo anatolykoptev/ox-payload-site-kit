@@ -386,6 +386,26 @@ describe('the store of ready pages', () => {
     expect(await open(0).get('/ready/ended', as)).toBeNull()
   })
 
+  // Mutations, each RED: `late` ignored by the store; `late` added to `revalidate` too; the latest end taken instead of the nearest.
+  it('shows a page for as long past its moment as it allows, and has it drawn anew meanwhile', async () => {
+    const life = { expire: 604_800, revalidate: 86_400 }
+    await pageUntil(new Date(Date.now() + 60_000), 3600)
+    const own = tagged_.at(-1)
+    const tagged = (...tags: unknown[]) => ({ ...page(), headers: { 'x-next-cache-tags': ['posts_list', ...tags].join(',') } })
+    const stored = async (key: string, data: object) => {
+      await open(0).set(key, data, { ...as, cacheControl: life })
+      return ((await open(0).get(key, as)) as { cacheControl: { expire: number; revalidate: number } }).cacheControl
+    }
+    const { expire, revalidate } = await stored('/ready/late', tagged(own))
+    expect([revalidate <= 60, expire > 3600, expire <= 3660]).toEqual([true, true, true])
+    // When a render fails after the moment, Next puts the old page back with a new date: not taken, it goes on ageing.
+    await open(0).set('/ready/failed', tagged(`${UNTIL_TAG}${Math.floor(Date.now() / 1000) - 60}_3600`), { ...as, cacheControl: life })
+    expect(await open(0).get('/ready/failed', as)).toBeNull()
+    // Another moment of the page that allows nothing still ends it.
+    const at = Math.floor(Date.now() / 1000)
+    expect((await stored('/ready/both', tagged(own, `${UNTIL_TAG}${at + 120}`))).expire).toBeLessThanOrEqual(121)
+  })
+
   it('reads the moment pageUntil writes', async () => {
     await pageUntil(new Date(Date.now() - 60_000))
     await open(0).set('/ready/over', { ...page(), headers: { 'x-next-cache-tags': tagged_.join(',') } }, as)

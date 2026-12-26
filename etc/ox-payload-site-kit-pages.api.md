@@ -33,7 +33,7 @@ export const pageLifetime: (seconds: number) => Promise<number>;
 export const pageTags: (tags: string[]) => Promise<number>;
 
 // @public
-export const pageUntil: (moment: Date) => Promise<number>;
+export const pageUntil: (moment: Date, late?: number) => Promise<number>;
 
 // @public
 export function sharedRead<A extends unknown[], R>(read: (...args: A) => Promise<R>): (...args: A) => Promise<R>;
