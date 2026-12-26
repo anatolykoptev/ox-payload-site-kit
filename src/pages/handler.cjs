@@ -51,8 +51,11 @@ const leave = (key) => {
 }
 const turn = (key) => (building.size < BUILDS || building.has(key) ? enter(key) : new Promise((go) => queue.push({ go, key })))
 const clock = () => performance.timeOrigin + performance.now()
-/** A missing address, or a read that found no document. */
-const missing = (data) => data?.status === 404 || (data?.kind === 'FETCH' && (data.data.body ?? 'null') === 'null')
+/**
+ * A read that found no document, or a page answered with anything but 200 (Next leaves the status out for a plain page): a missing address,
+ * or a redirect, which a twin can give to any made-up address too («page N of a section»).
+ */
+const missing = (data) => (data?.kind === 'FETCH' ? (data.data.body ?? 'null') === 'null' : (data?.status ?? 200) !== 200)
 
 /** This process's directory, or null when there is none to write to. */
 function directory() {
@@ -129,8 +132,8 @@ module.exports = class PageStore extends FileStore {
 
   async set(key, data, ctx) {
     leave(key)
-    // Anyone can ask for any address: a stored 404 per address would fill the disk, and so would the «no such document» read behind it.
-    // But where a page or a document was stored, «gone» takes its place: dropped, the old one would be shown again after every rebuild.
+    // Anyone can ask for any address: a stored 404 or redirect per address would fill the disk, and so would the «no such document» read behind
+    // it. But where a page or a document was stored, the new answer takes its place: dropped, the old one would be shown after every rebuild.
     const nothing = missing(data) && !this.has(key, data.kind)
     if (nothing && data.kind !== 'FETCH') return
     const { asked } = this

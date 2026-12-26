@@ -4,12 +4,12 @@ A public page is rendered once and handed to every visitor. It is rendered again
 or when its lifetime ends. Everything else (a filter, a search, an editor's draft preview, a path you did not list) is
 rendered per request as before, so a page you leave out is slow, never wrong.
 
-| Import                              | What it is                                                                                               |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `ox-payload-site-kit/pages`         | `cachedRead`, `keptRead`, `boundedRead`, `sharedRead`, `pageLifetime`, `pageTags`, `pageUntil`, `twinOf` |
-| `ox-payload-site-kit/pages/proxy`   | `storedPage`: which request gets the stored page                                                         |
-| `ox-payload-site-kit/pages/config`  | `withStoredPages`                                                                                        |
-| `ox-payload-site-kit/pages/handler` | Next's cache handler. `withStoredPages` points at it; you do not import it                               |
+| Import                              | What it is                                                                                                            |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `ox-payload-site-kit/pages`         | `cachedRead`, `keptRead`, `boundedRead`, `sharedRead`, `pageLifetime`, `pageTags`, `pageUntil`, `UNTIL_TAG`, `twinOf` |
+| `ox-payload-site-kit/pages/proxy`   | `storedPage`: which request gets the stored page                                                                      |
+| `ox-payload-site-kit/pages/config`  | `withStoredPages`                                                                                                     |
+| `ox-payload-site-kit/pages/handler` | Next's cache handler. `withStoredPages` points at it; you do not import it                                            |
 
 Run one instance of the site per store: which tags an editor's change retired is known only in the memory of the process
 that handled it.
@@ -69,6 +69,9 @@ await pageTags(['posts_list'])
 ```
 
 A read that answers `undefined` (`docs[0]` of an unknown address) comes back from `cachedRead` as `null`.
+
+- `null` means «does not exist», so a read must throw when it fails: a `null` would replace the stored page with a 404.
+- Call `pageTags` before the read it covers and before `notFound()`: what is called after them never runs for a missing page.
 
 A page that depends on the clock or on data with no publish hook says so: `await pageLifetime(600)` renders it anew
 after ten minutes (a visitor may see the old one once), and `await pageUntil(date)` never shows it after that moment.
@@ -162,8 +165,8 @@ curl -sI https://example.com/posts/a | grep -i x-nextjs-cache # HIT
 ```
 
 Publish a change to that post and ask again: the new text is in the first answer, then `HIT`. A request with an unknown query or a
-draft cookie has no `x-nextjs-cache` header. A 404 is not stored for an address that never had a page; a deleted page is replaced
-by its 404.
+draft cookie has no `x-nextjs-cache` header. A 404 or a redirect is not stored for an address that never had a page; a page that
+was deleted or moved is replaced by it.
 
 A shared cache or CDN in front of the site must not cache these pages. Next sends them with `Cache-Control: s-maxage=…`, which
 invites it to, and no publish hook reaches its copy: override the header there, or bypass the cache for pages.

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { pageUntil } from '../../src/pages/lifetime.js'
+import { pageUntil, UNTIL_TAG } from '../../src/pages/index.js'
 
 /**
  * `handler.cjs` over Next's real file store. The first case is the race it exists for: a page read the old rows, an editor published,
@@ -304,6 +304,59 @@ describe('the store of ready pages', () => {
     }
   })
 
+  // Through Next's own `IncrementalCache`, which makes the storage key and hands the status over. Mutations: keep a redirect (drop only 404)
+  // -> the first two cases RED; take no status for «not 200» -> «a plain page» RED; `leave` after the early return in `set` -> «lets go» RED.
+  describe('an answer that is not a page', () => {
+    const life = { ...as, route: { kind: 'APP_PAGE', sourceRoute: '/ready/[slug]/page' } }
+    const next = () => {
+      const { IncrementalCache } = load('next/dist/server/lib/incremental-cache')
+      const prerenderManifest = { dynamicRoutes: {}, notFoundRoutes: [], routes: {} }
+      return new IncrementalCache({
+        CurCacheHandler: load(handler),
+        dev: false,
+        flushToDisk: true,
+        fs: load('next/dist/server/lib/node-fs-methods').nodeFs,
+        maxMemoryCacheSize: 0,
+        minimalMode: false,
+        prerenderManifest,
+        previewProps: { previewModeId: 'x' },
+        requestHeaders: {},
+        serverDistDir: '/nowhere',
+      })
+    }
+    const files = () => readdirSync(root, { recursive: true }).filter((name) => String(name).endsWith('.html'))
+
+    it.each([307, 308, 404])('%i for a made-up address is not stored', async (status) => {
+      await next().set('/ready/section/99', page(status), life)
+      expect(await next().get('/ready/section/99', life)).toBeNull()
+      expect(files()).toEqual([])
+    })
+
+    it.each([200, undefined])('a plain page is stored (status %s)', async (status) => {
+      await next().set('/ready/a', { ...page(), status }, life)
+      expect(await next().get('/ready/a', life)).not.toBeNull()
+      expect(files()).toHaveLength(1)
+    })
+
+    it('takes the place of the page an address had, as after a rename', async () => {
+      await next().set('/ready/old-name', page(), life)
+      await next().set('/ready/old-name', page(308), life)
+      expect(await next().get('/ready/old-name', life)).toMatchObject({ value: { status: 308 } })
+    })
+
+    it('lets go of whoever waits for the build', async () => {
+      for (const name of ['1', '2', '3']) await next().get(`/ready/${name}`, life)
+      const went = vi.fn()
+      const waiting = next().get('/ready/4', life).then(went)
+      await new Promise((r) => setTimeout(r, 15))
+      expect(went).not.toHaveBeenCalled()
+      await next().set('/ready/1', page(308), life)
+      await new Promise((r) => setTimeout(r, 15))
+      expect(went).toHaveBeenCalled()
+      await waiting
+    })
+  })
+
   it('keeps the «no such document» read behind a missing address off the disk', async () => {
     const read = { data: { body: 'null', headers: {}, url: '' }, kind: 'FETCH', revalidate: 3600 }
     const how = { fetchCache: true, kind: 'FETCH', tags: ['pages_none'] }
@@ -318,7 +371,7 @@ describe('the store of ready pages', () => {
   it('does not show a page past the moment it named, and shows another one for its whole life', async () => {
     const life = { expire: 604_800, revalidate: 300 }
     const tagged = (...tags: string[]) => ({ ...page(), headers: { 'x-next-cache-tags': ['posts_list', ...tags, 'pages_a'].join(',') } })
-    const at = (seconds: number) => `until_${Math.floor(Date.now() / 1000) + seconds}`
+    const at = (seconds: number) => `${UNTIL_TAG}${Math.floor(Date.now() / 1000) + seconds}`
     const stored = async (key: string, data: object) => {
       await open(0).set(key, data, { ...as, cacheControl: life })
       return ((await open(0).get(key, as)) as { cacheControl: { expire: number; revalidate: number } }).cacheControl
