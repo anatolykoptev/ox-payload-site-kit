@@ -1,5 +1,5 @@
 export { boundedRead } from './boundedRead.js'
-export { cachedRead } from './cachedRead.js'
+export { cachedRead, optionalRead, pageFailed, Unstored } from './cachedRead.js'
 export { keptRead } from './keptRead.js'
 export { pageLifetime, pageTags, pageUntil, UNTIL_TAG } from './lifetime.js'
 export { sharedRead } from './sharedRead.js'

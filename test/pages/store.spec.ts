@@ -410,6 +410,12 @@ describe('the store of ready pages', () => {
     await pageUntil(new Date(Date.now() - 60_000))
     await open(0).set('/ready/over', { ...page(), headers: { 'x-next-cache-tags': tagged_.join(',') } }, as)
     expect(await open(0).get('/ready/over', as)).toBeNull()
+    // «As late as you like» has to stay a number for the handler, or the page never ends.
+    await pageUntil(new Date(Date.now() + 60_000), Number.POSITIVE_INFINITY)
+    await open(0).set('/ready/ever', { ...page(), headers: { 'x-next-cache-tags': String(tagged_.at(-1)) } }, as)
+    expect(
+      ((await open(0).get('/ready/ever', as)) as { cacheControl: { revalidate: number } }).cacheControl.revalidate,
+    ).toBeLessThanOrEqual(60)
   })
 
   // Mutation: keep `flushToDisk` when there is no directory -> RED.

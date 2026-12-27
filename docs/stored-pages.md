@@ -4,12 +4,12 @@ A public page is rendered once and handed to every visitor. It is rendered again
 or when its lifetime ends. Everything else (a filter, a search, an editor's draft preview, a path you did not list) is
 rendered per request as before, so a page you leave out is slow, never wrong.
 
-| Import                              | What it is                                                                                                            |
-| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `ox-payload-site-kit/pages`         | `cachedRead`, `keptRead`, `boundedRead`, `sharedRead`, `pageLifetime`, `pageTags`, `pageUntil`, `UNTIL_TAG`, `twinOf` |
-| `ox-payload-site-kit/pages/proxy`   | `storedPage`: which request gets the stored page                                                                      |
-| `ox-payload-site-kit/pages/config`  | `withStoredPages`                                                                                                     |
-| `ox-payload-site-kit/pages/handler` | Next's cache handler. `withStoredPages` points at it; you do not import it                                            |
+| Import                              | What it is                                                                                   |
+| ----------------------------------- | -------------------------------------------------------------------------------------------- |
+| `ox-payload-site-kit/pages`         | The reads of § 3, `pageLifetime`, `pageTags`, `pageUntil`, `pageFailed`, and `twinOf` of § 4 |
+| `ox-payload-site-kit/pages/proxy`   | `storedPage`: which request gets the stored page                                             |
+| `ox-payload-site-kit/pages/config`  | `withStoredPages`                                                                            |
+| `ox-payload-site-kit/pages/handler` | Next's cache handler. `withStoredPages` points at it; you do not import it                   |
 
 Two processes may share the volume while a new version takes over from the old one: each has a store of its own and hears
 within a second which tags an editor's save has retired in the other, then treats them as it treats its own (a list tag
@@ -74,8 +74,28 @@ await pageTags(['posts_list'])
 
 A read that answers `undefined` (`docs[0]` of an unknown address) comes back from `cachedRead` as `null`.
 
-- `null` means «does not exist», so a read must throw when it fails: a `null` would replace the stored page with a 404.
 - Call `pageTags` before the read it covers and before `notFound()`: what is called after them never runs for a missing page.
+
+### When a read fails
+
+A page drawn while the database was away must not keep the gap for its whole life. So:
+
+- **A read throws when it fails.** `null` means «does not exist»: it would replace the stored page with a 404.
+- **What the page cannot do without is not caught.** The render fails, Next keeps the older page and tries again.
+- **What it can do without goes through `optionalRead`**, never through a `catch` of your own:
+
+```ts
+const shelf = await optionalRead('shelf of the post', () => payload.find({ collection: 'posts', limit: 4 }), null)
+```
+
+The page is drawn with the fallback, the log says so, and the page is drawn again in five minutes instead of at the end of its
+life. `cachedRead`, `keptRead` and `boundedRead` shorten the page by themselves, also when Next hides the failure by handing out
+the older answer. Where you must catch an error yourself, call `await pageFailed()` there.
+
+`optionalRead` belongs around a cached read, not inside one: inside, the answer would be stored with the part missing. A cached
+read that has its answer and must not have it stored throws `new Unstored(reason, answer)`: the caller gets the answer.
+
+### The end of a page
 
 A page that depends on the clock or on data with no publish hook says so: `await pageLifetime(600)` renders it anew
 after ten minutes (a visitor may see the old one once), and `await pageUntil(date)` never shows it after that moment.
@@ -137,8 +157,9 @@ export function proxy(request: NextRequest) {
 
 `pathFor` must answer null for a query it does not serve from a twin: the twin does not see the query, so a filtered
 address would get the unfiltered page. Tracking marks (`fbclid`, `ysclid`, `_rsc` and the like) are removed before it is
-asked; campaign marks (`utm_*`, `yclid`) are not, so such a link is rendered per request. Draft previews, writes and other
-hosts never reach a twin.
+asked; campaign marks (`utm_*`, `yclid`) are not, so such a link is rendered per request: a page that has moved hands them on to its
+new address, which a stored redirect cannot. A busy campaign is better served by the server in front: ask the site for the address
+without its marks, and put them back on the `Location` of a redirect. Draft previews, writes and other hosts never reach a twin.
 
 Behind a server started with `HOSTNAME=127.0.0.1` Next takes the rewrite for another host and fetches it over the network
 (the line above then redirects to `/`). Use `0.0.0.0` or `localhost`.

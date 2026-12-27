@@ -27,6 +27,12 @@ export function keptRead<A extends boolean[], R>(read: (...args: A) => Promise<R
 }): (...args: A) => Promise<R>;
 
 // @public
+export function optionalRead<T, F = undefined>(name: string, read: () => Promise<T>, fallback?: F): Promise<F | T>;
+
+// @public
+export const pageFailed: () => Promise<void>;
+
+// @public
 export const pageLifetime: (seconds: number) => Promise<number>;
 
 // @public
@@ -54,6 +60,13 @@ export function twinOf(page: TwinnedPage, query?: Record<string, string>): {
         params: Promise<any>;
     }) => Promise<ReactNode>;
 };
+
+// @public
+export class Unstored<R> extends Error {
+    constructor(reason: string, answer: R);
+    // (undocumented)
+    readonly answer: R;
+}
 
 // @public
 export const UNTIL_TAG = "until_";

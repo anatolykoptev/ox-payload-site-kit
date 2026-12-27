@@ -1,4 +1,4 @@
-import { cachedRead } from './cachedRead.js'
+import { cachedRead, pageFailed } from './cachedRead.js'
 import { sharedRead } from './sharedRead.js'
 
 type Kept = { began: number; value: unknown }
@@ -49,6 +49,11 @@ export function keptRead<A extends boolean[], R>(
   return async (...args) => {
     await mark(...args)
     const kept = lists.get(nameOf(args))
-    return kept ? (kept.value as R) : fill(...args)
+    if (kept) return kept.value as R
+    // Next remembers the list and this process does not: read past the cache, so a failure is marked here.
+    return fill(...args).catch(async (error) => {
+      await pageFailed()
+      throw error
+    })
   }
 }
