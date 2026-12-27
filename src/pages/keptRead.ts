@@ -1,4 +1,4 @@
-import { cachedRead } from './cachedRead.js'
+import { cachedRead, pageFailed, Unstored } from './cachedRead.js'
 import { sharedRead } from './sharedRead.js'
 
 type Kept = { began: number; value: unknown }
@@ -39,16 +39,26 @@ export function keptRead<A extends boolean[], R>(
     return value
   }
   const mark = cachedRead(
-    async (...args: A) => {
-      await fill(...args)
+    async (...args: A): Promise<true | { answer: R }> => {
+      await fill(...args).catch((error) => {
+        // Told apart from the mark, and from an older list that is still in memory.
+        throw error instanceof Unstored ? new Unstored(error.message, { answer: error.answer as R }) : error
+      })
       return true
     },
     keys,
     options,
   )
   return async (...args) => {
-    await mark(...args)
+    const marked = await mark(...args)
+    if (marked !== true) return marked.answer
     const kept = lists.get(nameOf(args))
-    return kept ? (kept.value as R) : fill(...args)
+    if (kept) return kept.value as R
+    // Next remembers the list and this process does not: read past the cache, so a failure is marked here.
+    return fill(...args).catch(async (error) => {
+      if (error instanceof Unstored) return error.answer as R
+      await pageFailed()
+      throw error
+    })
   }
 }
