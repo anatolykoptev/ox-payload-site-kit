@@ -68,7 +68,7 @@ export const cachedRead =
  * drawn without it (`fallback`), the log says so once, and the page is soon drawn again. A plain `payload.find` needs this most: a `catch` of
  * your own leaves the page without the part for its whole life.
  *
- * Not inside a cached read: its answer would be stored with the part missing. Let the read fail there and take the optional read of it.
+ * For a read alone: `notFound()` and `redirect()` are errors too, and would be caught here. Not inside a cached read: its answer would be stored with the part missing. Let the read fail there and take the optional read of it.
  */
 export async function optionalRead<T, F = undefined>(name: string, read: () => Promise<T>, fallback?: F): Promise<F | T> {
   try {

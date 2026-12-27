@@ -2,7 +2,7 @@ import { workAsyncStorage } from 'next/dist/server/app-render/work-async-storage
 import { workUnitAsyncStorage } from 'next/dist/server/app-render/work-unit-async-storage.external.js'
 import { beforeEach, expect, it, vi } from 'vitest'
 
-import { boundedRead, cachedRead, keptRead, optionalRead } from '../../src/pages/index.js'
+import { boundedRead, cachedRead, keptRead, optionalRead, Unstored } from '../../src/pages/index.js'
 
 /**
  * How long a page is stored that was drawn while a read failed. Next's own cache, not a stand-in: it hands out the older answer of a failed read
@@ -68,6 +68,25 @@ it('an answer too big to store is no failure, and an older one does not take its
     const { life, shown } = await draw(read, stored)
     expect([life, shown === big]).toEqual([DAY, true])
   }
+})
+
+it('a list kept in memory hands on an answer that is not to be stored, whatever it holds from before', async () => {
+  let answer: string[] | Unstored<string[]> = new Unstored('half of it', ['half'])
+  const list = keptRead(
+    async () => {
+      if (answer instanceof Unstored) throw answer
+      return answer
+    },
+    ['half'],
+    options,
+  )
+  expect(await draw(list)).toEqual({ life: DAY, shown: ['half'] })
+  // Next remembers the list, and this process does not.
+  expect(await draw(list, true, false)).toEqual({ life: DAY, shown: ['half'] })
+  answer = ['whole']
+  expect((await draw(list)).shown).toEqual(['whole'])
+  answer = new Unstored('half of it', ['half'])
+  expect(await draw(list, true)).toEqual({ life: DAY, shown: ['half'] })
 })
 
 it('a plain read the page can do without: a line in the log, and five minutes', async () => {

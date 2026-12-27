@@ -87,7 +87,10 @@ export async function keptRows<T extends { id: number }>(
   const { drizzle } = payload.db as unknown as {
     drizzle: { execute: (query: unknown) => Promise<{ rows: { id: number | string; updated_at: unknown }[] }> }
   }
-  const listed = (await drizzle.execute(marks)).rows.map((mark) => ({ at: String(mark.updated_at), id: Number(mark.id) }))
+  const listed = (await drizzle.execute(marks)).rows.map(({ id, updated_at }) => {
+    if (updated_at == null) throw new Error(`keptRows: the query of "${name}" gives no updated_at`)
+    return { at: String(updated_at), id: Number(id) }
+  })
   const changed = listed.filter(({ at, id }) => kept.rows.get(id)?.at !== at)
   const fresh = new Map<number, T>()
   for (let from = 0; from < changed.length; from += BATCH) {

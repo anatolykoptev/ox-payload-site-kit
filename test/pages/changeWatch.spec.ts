@@ -4,7 +4,7 @@ import { changeWatch, type Digests } from '../../src/pages/changeWatch.js'
 
 /**
  * Mutations (each reverted), RED: `changedKeys` over the new keys only -> «a gone row»; `seen = next` before the hand-over -> «when the
- * hand-over fails»; `late = !seen` out of `start` -> «without a baseline».
+ * hand-over fails»; `late = !seen` out of `start` -> «without a baseline»; `if (running)` out of the timer -> «a read that hangs».
  */
 beforeEach(() => {
   for (const level of ['log', 'warn', 'error'] as const) vi.spyOn(console, level).mockImplementation(() => undefined)
@@ -112,5 +112,32 @@ describe('changeWatch', () => {
     answer(new Map([['a', '1']]))
     await pending
     expect(handed).toEqual([['a']])
+  })
+
+  it('a read that hangs later on is not healthy, until it answers', async () => {
+    vi.useFakeTimers()
+    let answer = (_: Digests) => {}
+    const health: boolean[] = []
+    let hang = false
+    const watch = changeWatch({
+      handOver: async () => {},
+      health: (healthy) => health.push(healthy),
+      name: 'test',
+      read: () =>
+        hang
+          ? new Promise<Digests>((resolve) => {
+              answer = resolve
+            })
+          : Promise.resolve(new Map()),
+    })
+    await watch.start(100, 1_000)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(health).toEqual([true, true])
+    hang = true
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(health).toEqual([true, true, false])
+    answer(new Map())
+    await vi.advanceTimersByTimeAsync(0)
+    expect(health.at(-1)).toBe(true)
   })
 })

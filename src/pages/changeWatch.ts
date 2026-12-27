@@ -66,7 +66,11 @@ export function changeWatch({ name, read, handOver, health }: Watched): {
       await Promise.race([turn(), patience])
       clearTimeout(timer)
       late = !seen
-      setInterval(turn, everyMs).unref()
+      setInterval(() => {
+        // A read that hangs answers neither way, and what depends on the watch would live long without one.
+        if (running) health?.(false)
+        void turn()
+      }, everyMs).unref()
     },
     turn,
   }

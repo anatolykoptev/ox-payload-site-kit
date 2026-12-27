@@ -92,8 +92,12 @@ const marks = sql`SELECT id, updated_at FROM posts WHERE _status = 'published' O
 const posts = await keptRows<Post>(payload, 'posts', { collection: 'posts', marks })
 ```
 
+Neither names a tag or a lifetime: call them inside a `keptRead`, or `pageTags` beside them.
+
 `keptRows` needs Postgres. Its rows are shared, like those of `keptRead`: copy one before changing it. Call `forgetRows()` where rows
-change and `updated_at` does not: after direct SQL, and in `afterDelete`. In other long work, `await othersFirst()` now and then.
+change and `updated_at` does not: in `afterDelete`, and after direct SQL. It works in its own process, so a script asks the site to do it
+(a route of yours). Payload calls `afterDelete` before it commits: a list read at that very moment keeps the old references until the next day.
+In other long work, `await othersFirst()` now and then.
 
 ### When a read fails
 
@@ -202,7 +206,8 @@ revalidateTag('posts_list', 'max') // lists: at once, then at most once in five 
 ```
 
 Data that another service writes has no hook here. `changeWatch` asks for a digest per key every so often and hands on the keys that
-changed, so that their tags can be retired; what it could not read or hand on, it finds again at the next turn. Until `health` says the
+changed, so that their tags can be retired; what it could not read or hand on, it finds again at the next turn. `revalidateTag` works only
+inside a request: let `handOver` post the tags to a route of the site that checks a secret and calls it. Until `health` says the
 watch works, keep the pages that show such data short-lived (`pageLifetime`).
 
 A page retired with `'max'` may be shown once more while it is rendered anew; one retired with `{ expire: 0 }` is not.

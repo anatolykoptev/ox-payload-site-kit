@@ -5,7 +5,7 @@ import { forgetRows, keptRows, readWhole } from '../../src/pages/longList.js'
 /**
  * Mutations, each RED. `readWhole`: `limit: 0` -> «never asks for more»; no sort -> «newest first»; pages by number instead of by id -> «hides no
  * other». `keptRows`: no `at !==` filter -> «reads only»; no `=== at` for a kept row -> «withdrawn between»; the order of the kept rows instead of
- * the query's -> «the order»; the day dropped -> «after a day»; `keep` dropped -> «keeps back»; the shelf emptied instead of replaced -> «told to forget».
+ * the query's -> «the order»; the day dropped -> «after a day»; `keep` dropped -> «keeps back»; the shelf emptied instead of replaced -> «told to forget»; no check of `updated_at` -> «refuses a query».
  */
 type Post = { _status: string; createdAt: string; id: number; note?: string; title: string; updatedAt: string }
 type Query = {
@@ -153,6 +153,11 @@ describe('the kept rows of a long list', () => {
     }
     await read()
     expect((await read()).map(({ title }) => title)).toEqual(['P3', 'Past the CMS', 'P1'])
+  })
+
+  it('refuses a query that does not say when a row was saved: an edit would never be seen', async () => {
+    store = [post(1, { updatedAt: undefined })]
+    await expect(read()).rejects.toThrow('no updated_at')
   })
 
   it('asks for a hundred rows at a time', async () => {
