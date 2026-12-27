@@ -1,6 +1,8 @@
 export { boundedRead } from './boundedRead.js'
 export { cachedRead, optionalRead, pageFailed, Unstored } from './cachedRead.js'
+export { changeWatch, type Digests, type Watched } from './changeWatch.js'
 export { keptRead } from './keptRead.js'
 export { pageLifetime, pageTags, pageUntil, UNTIL_TAG } from './lifetime.js'
+export { forgetRows, type KeptList, keptRows, othersFirst, readWhole, type Whole } from './longList.js'
 export { sharedRead } from './sharedRead.js'
 export { type TwinnedPage, twinOf } from './twin.js'

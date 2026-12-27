@@ -4,9 +4,12 @@
 
 ```ts
 
+import type { CollectionSlug } from 'payload';
 import type { Metadata } from 'next';
+import type { Payload } from 'payload';
 import type { ReactNode } from 'react';
 import type { ResolvingMetadata } from 'next';
+import type { Where } from 'payload';
 
 // @public
 export function boundedRead<A extends unknown[], R>(read: (...args: A) => Promise<R>, keys: string[], options: {
@@ -20,6 +23,26 @@ export const cachedRead: <A extends unknown[], R>(read: (...args: A) => Promise<
     tags?: string[];
 }]) => ((...args: A) => Promise<R>);
 
+// @public (undocumented)
+export function changeWatch(input: Watched): {
+    start: (waitMs: number, everyMs: number) => Promise<void>;
+    turn: () => Promise<void>;
+};
+
+// @public
+export type Digests = ReadonlyMap<string, string>;
+
+// @public
+export const forgetRows: () => void;
+
+// @public (undocumented)
+export type KeptList<T> = {
+    collection: CollectionSlug;
+    keep?: (row: T) => T;
+    marks: unknown;
+    select?: Record<string, unknown>;
+};
+
 // @public
 export function keptRead<A extends boolean[], R>(read: (...args: A) => Promise<R>, keys: string[], options: {
     revalidate: number;
@@ -27,7 +50,15 @@ export function keptRead<A extends boolean[], R>(read: (...args: A) => Promise<R
 }): (...args: A) => Promise<R>;
 
 // @public
+export function keptRows<T extends {
+    id: number;
+}>(payload: Pick<Payload, 'db' | 'find'>, name: string, input: KeptList<T>): Promise<T[]>;
+
+// @public
 export function optionalRead<T, F = undefined>(name: string, read: () => Promise<T>, fallback?: F): Promise<F | T>;
+
+// @public
+export const othersFirst: () => Promise<void>;
 
 // @public
 export const pageFailed: () => Promise<void>;
@@ -40,6 +71,11 @@ export const pageTags: (tags: string[]) => Promise<number>;
 
 // @public
 export const pageUntil: (moment: Date, late?: number) => Promise<number>;
+
+// @public
+export function readWhole<T extends {
+    id: number;
+}>(payload: Pick<Payload, 'find'>, input: Whole): Promise<T[]>;
 
 // @public
 export function sharedRead<A extends unknown[], R>(read: (...args: A) => Promise<R>): (...args: A) => Promise<R>;
@@ -70,6 +106,22 @@ export class Unstored<R> extends Error {
 
 // @public
 export const UNTIL_TAG = "until_";
+
+// @public
+export type Watched = {
+    handOver: (keys: string[]) => Promise<void>;
+    health?: (healthy: boolean) => void;
+    name: string;
+    read: () => Promise<Digests>;
+};
+
+// @public (undocumented)
+export type Whole = {
+    collection: CollectionSlug;
+    overrideAccess?: boolean;
+    select?: Record<string, unknown>;
+    where: Where;
+};
 
 // (No @packageDocumentation comment for this package)
 

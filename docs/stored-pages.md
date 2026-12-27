@@ -76,6 +76,25 @@ A read that answers `undefined` (`docs[0]` of an unknown address) comes back fro
 
 - Call `pageTags` before the read it covers and before `notFound()`: what is called after them never runs for a missing page.
 
+### Lists of thousands of rows
+
+One `payload.find` of thousands of rows is built in one go, and until it is done the process answers nobody.
+
+```ts
+import { sql } from '@payloadcms/db-postgres'
+import { forgetRows, keptRows, readWhole } from 'ox-payload-site-kit/pages'
+
+// All of them, a hundred at a time: the requests that come meanwhile go first.
+const all = await readWhole<Post>(payload, { collection: 'posts', where: { _status: { equals: 'published' } } })
+
+// Kept in memory, and only the rows saved since the last time are read. The query says which rows the list holds, in its order.
+const marks = sql`SELECT id, updated_at FROM posts WHERE _status = 'published' ORDER BY created_at DESC`
+const posts = await keptRows<Post>(payload, 'posts', { collection: 'posts', marks })
+```
+
+`keptRows` needs Postgres. Its rows are shared, like those of `keptRead`: copy one before changing it. Call `forgetRows()` where rows
+change and `updated_at` does not: after direct SQL, and in `afterDelete`. In other long work, `await othersFirst()` now and then.
+
 ### When a read fails
 
 A page drawn while the database was away must not keep the gap for its whole life. So:
@@ -181,6 +200,10 @@ import { revalidateTag } from 'next/cache'
 revalidateTag(`posts_${doc.slug}`, { expire: 0 }) // the document: at once. After a rename, the old slug too.
 revalidateTag('posts_list', 'max') // lists: at once, then at most once in five minutes for a run of saves
 ```
+
+Data that another service writes has no hook here. `changeWatch` asks for a digest per key every so often and hands on the keys that
+changed, so that their tags can be retired; what it could not read or hand on, it finds again at the next turn. Until `health` says the
+watch works, keep the pages that show such data short-lived (`pageLifetime`).
 
 A page retired with `'max'` may be shown once more while it is rendered anew; one retired with `{ expire: 0 }` is not.
 
