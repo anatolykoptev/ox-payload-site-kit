@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/anatolykoptev/ox-payload-site-kit/compare/v0.4.0...v0.5.0) (2026-12-27)
+
+
+### Features
+
+* **pages:** failed reads, long lists and a change watcher ([#13](https://github.com/anatolykoptev/ox-payload-site-kit/issues/13)) ([c7844e4](https://github.com/anatolykoptev/ox-payload-site-kit/commit/c7844e48e9a4a5f3736319a25cf97ec21dd86095))
+
 ## [0.4.0](https://github.com/anatolykoptev/ox-payload-site-kit/compare/v0.3.0...v0.4.0) (2026-12-26)
 
 
