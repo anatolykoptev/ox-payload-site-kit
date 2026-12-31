@@ -39,7 +39,14 @@ without its query string and fragment.
 
 - A request a cache or web server in front of Next answers by itself.
 - A request the client abandons before the response is finished.
-- Hits still in memory when the process is killed. Stopping with `SIGTERM` flushes on a best-effort basis.
+- Hits still in memory when the process stops: up to the last 10 seconds, more during a collector outage. A flush is
+  tried on `SIGTERM`, but `next start` and a standalone server exit on the same signal without waiting for it, so
+  expect these hits to be lost on a restart or deploy. The gap shows as the time between the last `to` and the new
+  process's `started_at`.
+
+A rewrite to an absolute URL whose host the server does not take for its own is fetched over the network. Such a
+request is answered twice and reported twice: the address the visitor asked for and the rewrite target. In `proxy.ts`,
+build rewrite targets from `request.nextUrl.clone()`, not from `request.url`.
 
 The module never delays or changes a response. It holds at most 1000 hits; past that the oldest is dropped and counted.
 
