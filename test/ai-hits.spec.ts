@@ -227,6 +227,13 @@ describe('delivery', () => {
     expect(bodies[3]?.from).toBe(bodies[2]?.to)
   })
 
+  it('never logs the key, even when an error quotes it', async () => {
+    answers = [new TypeError(`Bearer ${KEY} is an invalid header value`)]
+    start()
+    await tick()
+    expect(log).toEqual(['[ai-hits] report failed (TypeError); retrying'])
+  })
+
   it('gives up on a request after 3 seconds', async () => {
     const timeout = vi.spyOn(AbortSignal, 'timeout')
     start()

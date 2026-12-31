@@ -89,7 +89,6 @@ export function createReporter(options: ReportAiVisitsOptions, deps: { fetch?: t
   const queue: Hit[] = []
   let dropped = 0
   let from = sender.started_at
-  let inFlight = 0
   let current: Promise<void> | null = null
   let stopped = false
   let failures = 0
@@ -108,9 +107,10 @@ export function createReporter(options: ReportAiVisitsOptions, deps: { fetch?: t
       if (!tokens.some((token) => lower.includes(token))) return
       const path = pathOf(request.url ?? '')
       if (path === null || path.includes('/_next/')) return
-      // The oldest hit that is not part of the request in flight makes room.
+      // The oldest makes room, even one in the request in flight: an answer then removes as many from the head, so
+      // `dropped` still equals what was lost.
       if (queue.length >= MAX_BUFFERED) {
-        queue.splice(inFlight, 1)
+        queue.shift()
         dropped++
       }
       queue.push({
@@ -152,7 +152,6 @@ export function createReporter(options: ReportAiVisitsOptions, deps: { fetch?: t
   /** Sends one body. True when the next one should follow at once. */
   const sendBatch = async (): Promise<boolean> => {
     const { count, last, to, body } = nextBatch()
-    inFlight = count
     let status: number
     try {
       const response = await (deps.fetch ?? fetch)(endpoint as string, {
@@ -169,8 +168,6 @@ export function createReporter(options: ReportAiVisitsOptions, deps: { fetch?: t
       if (failures === 0) warn(`report failed (${errorName(error)}); retrying`)
       backOff()
       return false
-    } finally {
-      inFlight = 0
     }
     if (status >= 200 && status < 300) {
       queue.splice(0, count)
