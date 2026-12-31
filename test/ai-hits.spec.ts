@@ -1,5 +1,5 @@
 import diagnostics_channel from 'node:diagnostics_channel'
-import { createServer, request as httpRequest, type Server } from 'node:http'
+import { Agent, createServer, request as httpRequest, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defaultAgents, reportAiVisits } from '../src/ai-hits/index.js'
@@ -169,6 +169,53 @@ describe('capture', () => {
     )
   })
 
+  const START = diagnostics_channel.channel('http.server.request.start')
+
+  it('reports the address as asked for, not as the server rewrote it by the finish', async () => {
+    start()
+    const request = { url: '/docs/fr/guide?q=1', method: 'GET', headers: { 'user-agent': BOT } }
+    START.publish({ request })
+    request.url = '/guide?q=1'
+    CHANNEL.publish({ request, response: { statusCode: 200 } })
+    finish('/started-before-the-module')
+    await tick()
+    expect(paths(bodies[0])).toEqual(['/docs/fr/guide', '/started-before-the-module'])
+  })
+
+  it('does not read the address of an ordinary visitor at the start either', () => {
+    start()
+    const read = vi.fn()
+    START.publish({
+      request: {
+        get url() {
+          read()
+          return '/private'
+        },
+        headers: { 'user-agent': 'Safari' },
+      },
+    })
+    expect(read).not.toHaveBeenCalled()
+  })
+
+  it('refuses an address with a zone, which can be any length', async () => {
+    start()
+    finish('/a', { 'user-agent': BOT, 'x-real-ip': `::1%${'z'.repeat(5000)}` })
+    await tick()
+    expect(bodies[0]?.hits[0]).not.toHaveProperty('address')
+  })
+
+  it('ignores blank tokens', async () => {
+    start({ agents: [{ id: 'mine', userAgentTokens: ['', '  ', 'MyBot'] }] })
+    finish('/visitor', { 'user-agent': 'Mozilla/5.0 Safari' })
+    finish('/bot', { 'user-agent': 'MyBot' })
+    await tick()
+    expect(paths(bodies[0])).toEqual(['/bot'])
+  })
+
+  it('leaves robots.txt-only tokens out of the bundled list', () => {
+    expect(defaultAgents.map((agent) => agent.id)).not.toContain('google-extended')
+  })
+
   it('cannot throw into the server', async () => {
     start()
     const thrown: unknown[] = []
@@ -322,7 +369,16 @@ describe('delivery', () => {
     expect(bodies.at(-1)?.sender.dropped).toBe(10)
   })
 
-  it('does not remove unsent hits when the buffer overflows during a request', async () => {
+  // Ten hits are in flight when `added` more arrive; 1000 fit.
+  it.each([
+    [204, 993, 0, 0],
+    [204, 1000, 0, 0],
+    [204, 1005, 5, 5],
+    [500, 1000, 0, 10],
+    [500, 993, 0, 3],
+    [400, 1000, 0, 10],
+    [400, 1005, 5, 15],
+  ])('loses only the overflow when %i answers after %i more hits', async (status, added, firstKept, dropped) => {
     let answer: (response: Response) => void = () => {}
     fakeFetch.mockImplementationOnce(async (_url, init) => {
       bodies.push(JSON.parse(String(init?.body)) as Body)
@@ -331,17 +387,19 @@ describe('delivery', () => {
       })
     })
     start()
-    for (let i = 0; i < 10; i++) finish(`/old${i}`)
+    const old = Array.from({ length: 10 }, (_, i) => `/old${i}`)
+    const fresh = Array.from({ length: added }, (_, i) => `/new${i}`)
+    for (const path of old) finish(path)
     await tick()
-    for (let i = 0; i < 1000; i++) finish(`/new${i}`)
-    answer(new Response(null, { status: 204 }))
+    for (const path of fresh) finish(path)
+    answer(new Response(null, { status }))
     await vi.advanceTimersByTimeAsync(0)
     expect(bodies).toHaveLength(1) // hits that arrived during the send wait for the next tick
-    await tick()
-    const later = bodies.slice(1).flatMap((body) => body.hits.map((hit) => hit.path))
-    expect(later).toHaveLength(990)
-    expect(later.at(-1)).toBe('/new999')
-    expect(bodies.at(-1)?.sender.dropped).toBe(10)
+    await vi.advanceTimersByTimeAsync(20_000)
+    // A failed send leaves whatever of the old ten still fits.
+    const unsent = status === 500 ? old.slice(Math.max(0, 10 + added - 1000)) : []
+    expect(bodies.slice(1).flatMap((body) => body.hits.map((hit) => hit.path))).toEqual([...unsent, ...fresh.slice(firstKept)])
+    expect(bodies.at(-1)?.sender.dropped).toBe(dropped)
   })
 
   it('flushes what it holds when asked to, even while backing off', async () => {
@@ -362,6 +420,8 @@ describe('configuration', () => {
     ['not a URL', { endpoint: 'collector' }],
     ['credentials in the URL', { endpoint: 'https://user:pass@collector.example.com/' }],
     ['a key that no header can carry', { key: 'bad\nkey-secret' }],
+    ['no agents', { agents: [] }],
+    ['only blank tokens', { agents: [{ id: 'blank', userAgentTokens: ['', ' '] }] }],
   ])('does nothing and logs one line: %s', async (_name, options) => {
     const reporter = createReporter({ endpoint: ENDPOINT, key: KEY, ...options }, { fetch: fakeFetch as typeof fetch })
     expect(reporter).toBeNull()
@@ -394,9 +454,9 @@ describe('reportAiVisits', () => {
     return (server.address() as AddressInfo).port
   }
 
-  const get = (port: number, path: string) =>
+  const get = (port: number, path: string, agent: Agent) =>
     new Promise<number>((resolve, reject) => {
-      httpRequest({ port, host: '127.0.0.1', path, headers: { 'user-agent': BOT }, agent: false }, (response) => {
+      httpRequest({ port, host: '127.0.0.1', path, headers: { 'user-agent': BOT }, agent }, (response) => {
         response.resume()
         response.on('end', () => resolve(response.statusCode ?? 0))
       })
@@ -416,7 +476,8 @@ describe('reportAiVisits', () => {
         response.writeHead(204).end()
       })
     })
-    const site = await listen((_request, response) => {
+    const site = await listen((request, response) => {
+      request.url = '/rewritten'
       response.writeHead(410).end('gone')
     })
     const interval = vi.spyOn(globalThis, 'setInterval')
@@ -426,12 +487,17 @@ describe('reportAiVisits', () => {
     reportAiVisits(options)
     expect(interval).toHaveBeenCalledTimes(1)
 
-    await expect(get(site, '/gone?q=1')).resolves.toBe(410)
+    const connection = new Agent({ keepAlive: true, maxSockets: 1 })
+    await expect(get(site, '/docs/gone?q=1', connection)).resolves.toBe(410)
+    await expect(get(site, '/docs/again', connection)).resolves.toBe(410)
+    connection.destroy()
     await tick()
-    await vi.waitFor(() => expect(received.flatMap((body) => body.hits).length).toBeGreaterThan(0))
-    // A second subscription would report the response twice.
-    expect(received.flatMap((body) => body.hits)).toHaveLength(1)
-    expect(received.at(-1)?.hits[0]).toMatchObject({ status: 410, path: '/gone', ua: BOT })
+    await vi.waitFor(() => expect(received.flatMap((body) => body.hits).length).toBeGreaterThan(1))
+    // Once per response; a second subscription would report each twice.
+    expect(received.flatMap((body) => body.hits)).toMatchObject([
+      { status: 410, path: '/docs/gone', ua: BOT },
+      { status: 410, path: '/docs/again', ua: BOT },
+    ])
   })
 })
 

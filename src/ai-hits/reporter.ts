@@ -30,7 +30,8 @@ interface Hit {
   address?: string
 }
 
-const CHANNEL = 'http.server.response.finish'
+const START = 'http.server.request.start'
+const FINISH = 'http.server.response.finish'
 const MAX_BUFFERED = 1000
 const MAX_HITS = 500
 const MAX_BYTES = 256 * 1024
@@ -72,18 +73,20 @@ function addressOf(value: string | string[] | undefined): string | undefined {
     .split(',')
     .at(-1)
     ?.trim()
-  return last && isIP(last) ? last : undefined
+  // `isIP` accepts an IPv6 zone of any length. Without one an address has at most 45 characters.
+  return last && !last.includes('%') && isIP(last) ? last : undefined
 }
 
 export function createReporter(options: ReportAiVisitsOptions, deps: { fetch?: typeof fetch } = {}): Reporter | null {
   const { endpoint, key, agents = defaultAgents, addressHeader = 'x-real-ip' } = options
-  const problem = configProblem(endpoint, key)
+  // A blank token is part of every user agent, so it would let ordinary visitors leave the site.
+  const tokens = agents.flatMap((agent) => agent.userAgentTokens.filter((token) => token.trim()).map((token) => token.toLowerCase()))
+  const problem = configProblem(endpoint, key) ?? (tokens.length ? null : 'no user agent tokens')
   if (problem) {
     warn(`not reporting: ${problem}`)
     return null
   }
 
-  const tokens = agents.flatMap((agent) => agent.userAgentTokens.map((token) => token.toLowerCase()))
   const header = addressHeader.toLowerCase()
   const sender = { id: randomUUID(), started_at: new Date().toISOString() }
   const queue: Hit[] = []
@@ -95,6 +98,26 @@ export function createReporter(options: ReportAiVisitsOptions, deps: { fetch?: t
   let retryAt = 0
   let acceptedAt = 0
   let batchLimit = MAX_HITS
+  // Of the body in flight: the hits still at the head of the queue, and those an overflow has shifted out.
+  let unanswered = 0
+  let shifted = 0
+  // Next rewrites `request.url` while it handles a request: `basePath` and the locale are gone by the finish.
+  const startUrls = new WeakMap<IncomingMessage, string>()
+
+  const listed = (ua: string | undefined): ua is string => {
+    if (!ua) return false
+    const lower = ua.toLowerCase()
+    return tokens.some((token) => lower.includes(token))
+  }
+
+  const onStart = (message: unknown) => {
+    try {
+      const { request } = message as { request: IncomingMessage }
+      if (listed(request.headers['user-agent'])) startUrls.set(request, request.url ?? '')
+    } catch {
+      // The finish then reads the address as it is by that time.
+    }
+  }
 
   const onFinish = (message: unknown) => {
     // Runs inside the server's own call stack: a throw here would reach `uncaughtException`.
@@ -102,16 +125,17 @@ export function createReporter(options: ReportAiVisitsOptions, deps: { fetch?: t
       if (stopped) return
       const { request, response } = message as { request: IncomingMessage; response: ServerResponse }
       const ua = request.headers['user-agent']
-      if (!ua) return
-      const lower = ua.toLowerCase()
-      if (!tokens.some((token) => lower.includes(token))) return
-      const path = pathOf(request.url ?? '')
+      if (!listed(ua)) return
+      const path = pathOf(startUrls.get(request) ?? request.url ?? '')
       if (path === null || path.includes('/_next/')) return
-      // The oldest makes room, even one in the request in flight: an answer then removes as many from the head, so
-      // `dropped` still equals what was lost.
+      // The oldest makes room, even one in the body in flight. If that body is stored after all, it was not lost.
       if (queue.length >= MAX_BUFFERED) {
         queue.shift()
         dropped++
+        if (unanswered > 0) {
+          unanswered--
+          shifted++
+        }
       }
       queue.push({
         id: randomUUID(),
@@ -131,12 +155,6 @@ export function createReporter(options: ReportAiVisitsOptions, deps: { fetch?: t
     retryAt = Date.now() + Math.min(TICK_MS * 2 ** (failures - 1), MAX_BACKOFF_MS)
   }
 
-  const drop = (count: number, reason: string) => {
-    queue.splice(0, count)
-    dropped += count
-    warn(`${reason}; dropped ${count} hits`)
-  }
-
   const nextBatch = () => {
     let count = Math.min(batchLimit, queue.length)
     for (;;) {
@@ -152,6 +170,8 @@ export function createReporter(options: ReportAiVisitsOptions, deps: { fetch?: t
   /** Sends one body. True when the next one should follow at once. */
   const sendBatch = async (): Promise<boolean> => {
     const { count, last, to, body } = nextBatch()
+    unanswered = count
+    shifted = 0
     let status: number
     try {
       const response = await (deps.fetch ?? fetch)(endpoint as string, {
@@ -170,7 +190,8 @@ export function createReporter(options: ReportAiVisitsOptions, deps: { fetch?: t
       return false
     }
     if (status >= 200 && status < 300) {
-      queue.splice(0, count)
+      queue.splice(0, unanswered)
+      dropped -= shifted
       from = to
       acceptedAt = Date.now()
       failures = 0
@@ -188,8 +209,12 @@ export function createReporter(options: ReportAiVisitsOptions, deps: { fetch?: t
       batchLimit = Math.floor(count / 2)
       return true
     }
-    if ((status === 400 || status === 413) && count > 0) drop(count, `endpoint answered ${status}`)
-    else if (failures === 0) warn(`report failed (HTTP ${status}); retrying`)
+    if ((status === 400 || status === 413) && count > 0) {
+      // Those an overflow shifted out are counted already.
+      queue.splice(0, unanswered)
+      dropped += unanswered
+      warn(`endpoint answered ${status}; dropped ${count} hits`)
+    } else if (failures === 0) warn(`report failed (HTTP ${status}); retrying`)
     backOff()
     return false
   }
@@ -230,14 +255,16 @@ export function createReporter(options: ReportAiVisitsOptions, deps: { fetch?: t
 
   const timer = setInterval(tick, TICK_MS)
   timer.unref()
-  subscribe(CHANNEL, onFinish)
+  subscribe(START, onStart)
+  subscribe(FINISH, onFinish)
   process.prependOnceListener('SIGTERM', onSigterm)
 
   function stop() {
     stopped = true
     queue.length = 0
     clearInterval(timer)
-    unsubscribe(CHANNEL, onFinish)
+    unsubscribe(START, onStart)
+    unsubscribe(FINISH, onFinish)
     process.off('SIGTERM', onSigterm)
   }
 

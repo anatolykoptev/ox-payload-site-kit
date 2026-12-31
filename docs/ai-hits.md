@@ -33,7 +33,12 @@ client claims.
 
 Only requests whose declared user agent contains a token of a listed agent. Of anybody else nothing but the user agent
 is read, and nothing is kept. `/_next/` assets are skipped; `robots.txt` and sitemaps are reported. A path is sent
-without its query string and fragment.
+without its query string and fragment, as the visitor asked for it: `basePath` and the locale stay in it.
+
+A secret that is part of the path itself, such as the token of a password reset link, is reported like any other path
+when a listed agent asks for it.
+
+Blank entries in `userAgentTokens` are ignored. A list without a single token reports nothing.
 
 ## What it cannot see
 

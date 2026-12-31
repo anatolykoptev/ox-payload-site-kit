@@ -17,7 +17,6 @@ export const defaultAgents: readonly AiAgent[] = [
   agent('claudebot', 'ClaudeBot'),
   agent('claude-user', 'Claude-User'),
   agent('claude-searchbot', 'Claude-SearchBot'),
-  agent('google-extended', 'Google-Extended'),
   agent('googlebot', 'Googlebot'),
   agent('bingbot', 'bingbot'),
   agent('meta-externalagent', 'meta-externalagent'),
