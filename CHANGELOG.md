@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/anatolykoptev/ox-payload-site-kit/compare/v0.5.0...v0.6.0) (2027-01-01)
+
+
+### Features
+
+* **ai-hits:** report AI assistant and crawler requests to a collector ([#15](https://github.com/anatolykoptev/ox-payload-site-kit/issues/15)) ([a3b313c](https://github.com/anatolykoptev/ox-payload-site-kit/commit/a3b313cabdd4af4a46e8207b58b330f4aa41e9bb))
+
 ## [0.5.0](https://github.com/anatolykoptev/ox-payload-site-kit/compare/v0.4.0...v0.5.0) (2026-12-27)
 
 
