@@ -20,8 +20,11 @@ reports in `etc/` make every public-surface change visible.
 | `ox-payload-site-kit/pages/proxy`   | `storedPage`, the rewrite to a stored page      |
 | `ox-payload-site-kit/pages/config`  | `withStoredPages`                               |
 | `ox-payload-site-kit/pages/handler` | Next's cache handler                            |
+| `ox-payload-site-kit/ai-hits`       | `reportAiVisits`                                |
 
 A page is rendered once for every visitor and again when an editor changes it: see [stored pages](docs/stored-pages.md).
+
+AI assistants and search crawlers that read the site can be reported to a collector: see [AI visits](docs/ai-hits.md).
 
 JSON-LD graph wrappers are spliced only at `graphLd`'s top level; a wrapper nested under a property stays nested.
 
