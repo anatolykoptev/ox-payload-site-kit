@@ -169,6 +169,20 @@ describe('capture', () => {
     )
   })
 
+  it.each([
+    'meta-webindexer/1.1',
+    'meta-externalfetcher/1.1',
+    'Mozilla/5.0 (compatible; ExaSearchBot/1.0; +https://crawler.exa.ai/)',
+    'Mozilla/5.0 (compatible; ExaUser/1.0; +https://exauser.crawler.exa.ai)',
+    'DuckAssistBot/1.2; (+http://duckduckgo.com/duckassistbot.html)',
+    'Mozilla/5.0 (Macintosh) Safari/605.1.15 (Applebot/0.1; +http://www.apple.com/go/applebot)',
+  ])('reports a visit by %s', async (userAgent) => {
+    start()
+    finish('/a', { 'user-agent': userAgent })
+    await tick()
+    expect(paths(bodies[0])).toEqual(['/a'])
+  })
+
   const START = diagnostics_channel.channel('http.server.request.start')
 
   it('reports the address as asked for, not as the server rewrote it by the finish', async () => {

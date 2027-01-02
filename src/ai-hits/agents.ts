@@ -20,4 +20,10 @@ export const defaultAgents: readonly AiAgent[] = [
   agent('googlebot', 'Googlebot'),
   agent('bingbot', 'bingbot'),
   agent('meta-externalagent', 'meta-externalagent'),
+  agent('meta-webindexer', 'meta-webindexer'),
+  agent('meta-externalfetcher', 'meta-externalfetcher'),
+  agent('exasearchbot', 'ExaSearchBot'),
+  agent('exauser', 'ExaUser'),
+  agent('duckassistbot', 'DuckAssistBot'),
+  agent('applebot', 'Applebot'),
 ]
