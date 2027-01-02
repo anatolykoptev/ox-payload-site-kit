@@ -169,6 +169,21 @@ describe('capture', () => {
     )
   })
 
+  it('reports visits by the other AI readers', async () => {
+    start()
+    const readers = {
+      '/meta-index': 'meta-webindexer/1.1',
+      '/meta-fetch': 'meta-externalfetcher/1.1',
+      '/exa-index': 'Mozilla/5.0 (compatible; ExaSearchBot/1.0; +https://crawler.exa.ai/)',
+      '/exa-fetch': 'Mozilla/5.0 (compatible; ExaUser/1.0; +https://exauser.crawler.exa.ai)',
+      '/duckduckgo': 'DuckAssistBot/1.2; (+http://duckduckgo.com/duckassistbot.html)',
+      '/apple': 'Mozilla/5.0 (Macintosh) Safari/605.1.15 (Applebot/0.1; +http://www.apple.com/go/applebot)',
+    }
+    for (const [path, userAgent] of Object.entries(readers)) finish(path, { 'user-agent': userAgent })
+    await tick()
+    expect(paths(bodies[0])).toEqual(Object.keys(readers))
+  })
+
   const START = diagnostics_channel.channel('http.server.request.start')
 
   it('reports the address as asked for, not as the server rewrote it by the finish', async () => {
