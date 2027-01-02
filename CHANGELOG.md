@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/anatolykoptev/ox-payload-site-kit/compare/v0.6.0...v0.7.0) (2027-01-02)
+
+
+### Features
+
+* **ai-hits:** report more AI readers ([#17](https://github.com/anatolykoptev/ox-payload-site-kit/issues/17)) ([d46ab5f](https://github.com/anatolykoptev/ox-payload-site-kit/commit/d46ab5ffdb9ea2c58ade862794a1486071873430))
+
 ## [0.6.0](https://github.com/anatolykoptev/ox-payload-site-kit/compare/v0.5.0...v0.6.0) (2027-01-01)
 
 
